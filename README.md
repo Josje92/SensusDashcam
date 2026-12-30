@@ -2,12 +2,13 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.1-beta (diagnostic only)
+## Status: 0.1.2-beta (diagnostic only)
 
 - Manual connection through normal Sensus Wi-Fi settings.
 - Enumerates private IPv4 gateways and lets you choose the dashcam gateway.
 - Bounded HTTP GET / and RTSP OPTIONS requests, using the corresponding local adapter IP.
 - Direct Mangoal test at 192.168.1.254 (confirmed router address); does not require gateway enumeration. Read-only Novatek version API and RTSP DESCRIBE probe for /novatek/sub, based on a protocol hypothesis. Touch/native acknowledgement counters distinguish QML event failures from network failures. No credentials or SSID stored.
+- Native Sensus QtVictoriaIF registration for HTTP and RTSP, using the normal framework (no firewall changes). Explicit refusals are reported; a direct-socket comparison is still available. Registration is released after each request or on close.
 - No video decoder, recording browser, Wi-Fi controls, firewall changes, telemetry, autostart, or DIM integration.
 - The camera protocol is not confirmed. The [Frogdash documentation](https://github.com/averyizatt/frogdash/blob/main/docs/dashcam.md) is a lead, not proof.
 

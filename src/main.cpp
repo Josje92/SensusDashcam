@@ -86,7 +86,8 @@ public:
         ++ack; lastCommand=what;
         if(last.state!=FULL || !shown) { blocked=1;publish();return; }
         blocked=0;
-        if(what==2 && !cam::active()) cam::startKnown();
+        if(what==2 && !cam::active()) cam::startKnown(true);
+        if(what==3 && !cam::active()) cam::startKnown(false);
         if(what==0) cam::stop(6);
         if(what==1 && !cam::active()) cam::survey();
         if(what>=10 && what<18 && !cam::active()) cam::start((unsigned)(what-10));
@@ -117,6 +118,12 @@ private:
         set("localIp",(int)cam::chosenLocal);set("targetIp",(int)cam::testedTarget);
         set("tcpMask",cam::tcp[0]+2*cam::tcp[1]+4*cam::tcp[2]+8*cam::tcp[3]);
         set("step",cam::which);
+        set("registered",cam::usePermit);
+        const char *g[]={"grant0","grant1","grant2","grant3"};
+        const char *d[]={"detail0","detail1","detail2","detail3"};
+        const char *s[]={"stage0","stage1","stage2","stage3"};
+        for(unsigned i=0;i<4;i++){set(g[i],cam::grant[i]);set(d[i],cam::grantDetail[i]);set(s[i],cam::socketStage[i]);}
+        set("releaseStatus",permit::releaseStatus);
     }
     void set(const char *name,int v) { QObject *r=reinterpret_cast<QObject*>(view->rootObject()); if(r) r->setProperty(name,QVariant(v)); }
     void look() {

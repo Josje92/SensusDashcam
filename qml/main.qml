@@ -17,8 +17,27 @@ Item {
  property int surveys: 0; property int nativeAck: 0; property int lastCommand: -1
  property int blocked: 0; property int probeConnected: -1; property int taps: 0
  property int sent: -1
+ property int registered: 0
+ property int grant0: 0; property int grant1: 0; property int grant2: 0; property int grant3: 0
+ property int detail0: 0; property int detail1: 0; property int detail2: 0; property int detail3: 0
+ property int stage0: 0; property int stage1: 0; property int stage2: 0; property int stage3: 0
+ property int releaseStatus: 0
+ function permission(g,d) {
+   if(!registered) return "Raw socket"
+   if(g===1) return "Granted"
+   if(g===2) return "Accepted; no callback"
+   if(g===3) return "Waiting"
+   if(g===-2) return "StreamCore unavailable"
+   if(g===-3) return "No instance"
+   if(g===-4) return "Callback registration failed"
+   if(g===-5) return "Connection request rejected ("+d+")"
+   if(g===-6) return "Control request rejected ("+d+")"
+   if(g===-7) return "Callback refused ("+d+")"
+   return "Not tried"
+ }
+ function stageLabel(n) { return ["—","socket","ioctl/bind","connect","select/SO_ERROR","send","recv"][n]||"?" }
  function command(n) { taps++; sent=n; probe(n) }
- property bool busy: phase >= 1 && phase <= 3
+ property bool busy: (phase >= 1 && phase <= 3) || phase===7
  signal wantsFullScreen()
  signal probe(int what)
  function ip(n) { return ((n>>>24)&255)+"."+((n>>>16)&255)+"."+((n>>>8)&255)+"."+(n&255) }
@@ -32,12 +51,17 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.1"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.2"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect the car to the dashcam Wi-Fi in Sensus settings, then return here. Close the phone app first."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
        Rectangle {
          width: parent.width; height: 74; radius: 8; color: directTap.pressed?"#34795d":"#245143"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Test Mangoal · 192.168.1.254"; font.pixelSize: 25; color: "white" }
+         Text { anchors.centerIn: parent; text: "Test Mangoal via Sensus network API"; font.pixelSize: 25; color: "white" }
          MouseArea { id: directTap; anchors.fill: parent; enabled: !root.busy; onClicked: root.command(2) }
+       }
+       Rectangle {
+         width: parent.width; height: 55; radius: 8; color: "#283947"; opacity: root.busy?0.5:1
+         Text { anchors.centerIn: parent; text: "Compare direct socket (previous test)"; font.pixelSize: 22; color: "white" }
+         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(3) }
        }
        Text { width: parent.width; text: "Touch: "+root.taps+" · Native: "+root.nativeAck+" · Signal: "+(root.probeConnected===1?"OK":root.probeConnected===0?"FAILED":"unknown")+(root.blocked?" · command blocked":""); color: root.taps>root.nativeAck?"#e8bc78":"#a8c9dc"; font.pixelSize: 19; wrapMode: Text.WordWrap }
        Rectangle {
@@ -56,12 +80,12 @@ Item {
        }
        Rectangle { width: parent.width; height: 2; color: "#33444e" }
        Text { text: "Connection results"; color: "white"; font.pixelSize: 28; font.bold: true }
-       Text { width: parent.width; text: root.busy?"Testing: "+(["HTTP","RTSP","Version API","Stream description"][root.step]||"Finishing")+"…":root.phase===4?"Test finished":root.phase===5?"Gateway changed or socket API unavailable":root.phase===6?"Stopped":"Ready"; color: "#b1c8d8"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "HTTP (80): "+root.result(root.httpCode,root.httpError,1); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "RTSP (554): "+root.result(root.rtspCode,root.rtspError,2); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: root.busy?(root.phase===7?"Registering: ":"Testing: ")+(["HTTP","RTSP","Version API","Stream description"][root.step]||"Finishing")+"…":root.phase===4?"Test finished":root.phase===5?"Gateway changed or socket API unavailable":root.phase===6?"Stopped":"Ready"; color: "#b1c8d8"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "HTTP (80): "+root.result(root.httpCode,root.httpError,1)+"\n"+root.permission(root.grant0,root.detail0)+" · "+root.stageLabel(root.stage0); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "RTSP (554): "+root.result(root.rtspCode,root.rtspError,2)+"\n"+root.permission(root.grant1,root.detail1)+" · "+root.stageLabel(root.stage1); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
        Text { width: parent.width; text: "Target: "+(root.targetIp?root.ip(root.targetIp):"—")+" · Local: "+(root.localIp?root.ip(root.localIp):"unknown"); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":""); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":""); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":"")+"\n"+root.permission(root.grant2,root.detail2)+" · "+root.stageLabel(root.stage2); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":"")+"\n"+root.permission(root.grant3,root.detail3)+" · "+root.stageLabel(root.stage3); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Rectangle {
           width: parent.width; height: 58; radius: 8; color: "#794332"; visible: root.busy
           Text { anchors.centerIn: parent; text: "Stop test"; font.pixelSize: 23; color: "white" }
