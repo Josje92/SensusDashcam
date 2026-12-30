@@ -12,10 +12,19 @@ sys.path.insert(0, str(sdk / "ihu"))
 import toolchain
 tc = toolchain.Ihu(str(sdk / "ihu/openihu"), str(out))
 tc.imports("coredll", [sdk / "ihu/openihu/spec/coredll.spec"])
-tc.cxx_imports("qt", sdk / "host/qt.imports")
+# QString QVariant constructor is also used by Plex on the same Qt 5.1 ABI.
+local_host = out / "host"
+local_host.mkdir(exist_ok=True)
+header = (sdk / "host/qt51.h").read_text()
+assert "QVariant(int v);" in header
+(local_host / "qt51.h").write_text(header.replace("QVariant(int v);", "QVariant(int v); QVariant(const QString &s);"))
+imports = (sdk / "host/qt.imports").read_text()
+assert "??0QVariant@@QAA@H@Z" in imports
+(local_host / "qt.imports").write_text(imports.replace("??0QVariant@@QAA@H@Z", "??0QVariant@@QAA@H@Z\n??0QVariant@@QAA@ABVQString@@@Z"))
+tc.cxx_imports("qt", local_host / "qt.imports")
 obj = str(out / "main.o")
 subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags +
-    ["-I", str(sdk / "host"), "-Wall", "-Wframe-larger-than=3900", "-c", str(root / "src/main.cpp"), "-o", obj])
+    ["-I", str(local_host), "-I", str(sdk / "host"), "-Wall", "-Wframe-larger-than=3900", "-c", str(root / "src/main.cpp"), "-o", obj])
 exe = tc.link("SensusDashcam.exe", [obj], ["coredll", "qt"])
 pkg = out / "package"
 if pkg.exists(): shutil.rmtree(pkg)

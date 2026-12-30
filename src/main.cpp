@@ -6,6 +6,7 @@ void operator delete(void *) noexcept {}
 void operator delete(void *, unsigned int) noexcept {}
 static wchar_t g_dir[260];
 #include "camera.h"
+#include "car_state.h"
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
 static struct {
@@ -78,7 +79,7 @@ public:
         if(id>=0 && c==QMetaObject::InvokeMetaMethod) { if(id<6) tile_metacall(this,c,id,a); id-=6; }
         return id;
     }
-    void onWill() { described=0; settle=15; ivi.will_done(sysui,1); }
+    void onWill() { if(playPhase)stopPlayer(3); described=0; settle=15; ivi.will_done(sysui,1); }
     void onDid() { look(); ivi.did_done(sysui,0); settle=15; }
     void onFrame() {}
     void onFull() { if(sysui && last.state==TILE) ivi.full_screen(sysui); }
@@ -86,23 +87,53 @@ public:
         ++ack; lastCommand=what;
         if(last.state!=FULL || !shown) { blocked=1;publish();return; }
         blocked=0;
-        if(what==2 && !cam::active()) cam::startKnown(true);
-        if(what==3 && !cam::active()) cam::startKnown(false);
-        if(what==0) cam::stop(6);
-        if(what==1 && !cam::active()) cam::survey();
-        if(what>=10 && what<18 && !cam::active()) cam::start((unsigned)(what-10));
+        if(what==2 && !cam::active() && !playPhase) cam::startKnown(true);
+        if(what==3 && !cam::active() && !playPhase) cam::startKnown(false);
+        if(what==0) {if(playPhase)stopPlayer(1);else cam::stop(6);}
+        if(what==4 && !cam::active()&&!playPhase)startPlayer(-1);
+        if(what==5 && !cam::active()&&!playPhase)cam::startFiles();
+        if(what==6 && playPhase)stopPlayer(5);
+        if(what>=100&&what<100+(int)cam::recordCount&&!cam::active()&&!playPhase)startPlayer(what-100);
+        if(what==1 && !cam::active()&&!playPhase) cam::survey();
+        if(what>=10 && what<18 && !cam::active()&&!playPhase) cam::start((unsigned)(what-10));
         publish();
     }
     void begin() { look(); settle=20; startTimer(100,Qt::CoarseTimer); }
 protected:
     void timerEvent(QTimerEvent *) override {
         look();
+        if(!vehicleStarted && ++vehicleTicks>=10){vehicleStarted=true;vehicle::start();}
+        if(playPhase)tickPlayer();
         if(cam::active()) {
             if(last.state!=FULL || !shown) cam::stop(6); else cam::tick();
         }
         publish();
     }
 private:
+    // The player is loaded separately; unavailable Multimedia plugin never breaks the diagnostic UI.
+    void startPlayer(int n){
+        playerIndex=n;playPhase=1;playResult=0;playGrant=0;playSince=GetTickCount();
+        char url[260];const char *base=n<0?"rtsp://192.168.1.254/novatek/sub":"http://192.168.1.254";
+        unsigned i=0;while(base[i]){url[i]=base[i];++i;}
+        if(n>=0){const char *p=cam::records[n].path;while(*p&&i<sizeof url-1)url[i++]=*p++;}
+        url[i]=0;setString("mediaUrl",url);
+    }
+    void stopPlayer(int reason){
+        // Clear all UI picture permission before releasing Sensus network registration.
+        set("vehicleAllowed",0);set("playerPhase",0);
+        playPhase=0;playResult=reason;if(playGrant)permit::release();playGrant=0;
+    }
+    void tickPlayer(){
+        int v=vehicle::state();
+        if(last.state!=FULL||!shown||v==0){stopPlayer(3);return;}
+        if(playPhase==2&&v!=1){stopPlayer(3);return;}
+        if(GetTickCount()-playSince>=(playPhase==2?15000u:20000u)){stopPlayer(4);return;}
+        if(v!=1)return;
+        if(!playGrant)playGrant=permit::start(playerIndex<0);
+        else if(playGrant==3)playGrant=permit::poll();
+        if(playGrant<0){stopPlayer(6);return;}
+        if(playPhase==1&&(playGrant==1||playGrant==2)){playPhase=2;playSince=GetTickCount();}
+    }
     void publish() {
         set("gatewayCount",cam::count); set("adapterError",cam::adapterError); set("surveys",cam::surveys);
         set("nativeAck",ack);set("lastCommand",lastCommand);set("blocked",blocked);
@@ -124,8 +155,13 @@ private:
         const char *s[]={"stage0","stage1","stage2","stage3"};
         for(unsigned i=0;i<4;i++){set(g[i],cam::grant[i]);set(d[i],cam::grantDetail[i]);set(s[i],cam::socketStage[i]);}
         set("releaseStatus",permit::releaseStatus);
+        set("vehicleRegistered",vehicle::registered);set("vehicleLevel",vehicle::level);set("vehicleRestricted",vehicle::restricted);set("vehicleAllowed",vehicle::state());
+        set("playerPhase",playPhase);set("playerResult",playResult);set("playerGrant",playGrant);
+        set("fileCode",cam::codes[4]);set("fileError",cam::errors[4]);set("fileState",cam::fileState);set("fileStatus",cam::fileStatus);set("fileGrant",cam::grant[4]);
+        if(lastRecords!=cam::recordCount){lastRecords=cam::recordCount; for(unsigned i=0;i<lastRecords;i++){char name[12]="record00";name[6]=(char)('0'+i/10);name[7]=(char)('0'+i%10);setString(name,cam::records[i].name);}set("recordCount",lastRecords);}
         set("codec",cam::videoCodec);set("setupCode",cam::setupCode);set("playCode",cam::playCode);set("rtpProof",cam::rtpProof);set("sessionError",cam::sessionError);set("streamStage",cam::streamStage);
     }
+    void setString(const char *name,const char *s){wchar_t w[260];int n=0;while(s[n]&&n<259){w[n]=(wchar_t)(unsigned char)s[n];++n;}w[n]=0;QObject *r=reinterpret_cast<QObject*>(view->rootObject());if(r)r->setProperty(name,QVariant(text(w)));}
     void set(const char *name,int v) { QObject *r=reinterpret_cast<QObject*>(view->rootObject()); if(r) r->setProperty(name,QVariant(v)); }
     void look() {
         Layout l=(reinterpret_cast<SystemUi*>(sysui)->*ivi_layout)();
@@ -146,7 +182,7 @@ private:
         if(visible) { view->as<QWindow>()->show(); view->as<QWindow>()->requestActivate(); }
         else view->as<QWindow>()->hide();
     }
-    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; 
+    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; int playPhase=0,playResult=0,playGrant=0,playerIndex=-1;unsigned playSince=0,lastRecords=0,vehicleTicks=0;bool vehicleStarted=false; 
 };
 static void tile_metacall(QObject *o,QMetaObject::Call c,int id,void **a) {
     if(c!=QMetaObject::InvokeMetaMethod) return;

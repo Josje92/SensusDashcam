@@ -1,6 +1,7 @@
 #include <cassert>
 #include "../src/protocol.h"
 #include "../src/rtsp_session.h"
+#include "../src/recordings.h"
 int main(){
     cam::U ip=0;
     assert(cam::parseIp("192.168.169.1",ip)&&ip==0xc0a8a901u&&cam::privateIp(ip));
@@ -30,4 +31,9 @@ int main(){
     assert(cam::interleavedPacket(packet,16,96)==0);
     assert(cam::interleavedPacket(packet,17,96)==1);
     assert(cam::interleavedPacket(packet,17,97)==17);
+    const char *files="<LIST><FPATH>A:\\DCIM\\VIDEO_001.MP4</FPATH><FPATH>A:\\DCIM\\VIDEO_001.MP4</FPATH><FPATH>A:\\DCIM\\..\\x.mp4</FPATH><FPATH>A:\\DCIM\\file.JPG</FPATH><FPATH>A:\\DCIM\\SAFE.MOV</FPATH><FPATH>https://bad/file.mp4</FPATH></LIST>";
+    cam::Recording rec[3];
+    assert(cam::parseRecordings({files,cam::strLength(files)},rec,3)==2);
+    assert(cam::starts({rec[0].path,cam::strLength(rec[0].path)},"/DCIM/VIDEO_001.MP4"));
+    assert(cam::starts({rec[1].name,cam::strLength(rec[1].name)},"SAFE.MOV"));
 }
