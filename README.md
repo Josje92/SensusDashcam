@@ -2,9 +2,10 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.5-beta (experimental playback)
+## Status: 0.1.6-beta (experimental playback)
 
 - Manual connection through normal Sensus Wi-Fi settings.
+- Read-only Network topology snapshot using Windows CE GetIpAddrTable, GetBestRoute and GetBestInterface (when exported). Shows IHU interface addresses, selected route and next hop toward the dashcam. This does not inspect VCM routing or change any routes/firewall settings; source candidate is inferred from interface index.
 - Enumerates private IPv4 gateways and lets you choose the dashcam gateway.
 - Bounded HTTP GET / and RTSP OPTIONS requests, using the corresponding local adapter IP.
 - Direct Mangoal test at 192.168.1.254 (confirmed router address); does not require gateway enumeration. Read-only Novatek version API and RTSP DESCRIBE probe for /novatek/sub, based on a protocol hypothesis. Touch/native acknowledgement counters distinguish QML event failures from network failures. No credentials or SSID stored.

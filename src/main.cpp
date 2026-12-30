@@ -6,6 +6,7 @@ void operator delete(void *) noexcept {}
 void operator delete(void *, unsigned int) noexcept {}
 static wchar_t g_dir[260];
 #include "camera.h"
+#include "topology.h"
 #include "car_state.h"
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
@@ -95,6 +96,7 @@ public:
         if(what==6 && playPhase)stopPlayer(5);
         if(what>=100&&what<100+(int)cam::recordCount&&!cam::active()&&!playPhase)startPlayer(what-100);
         if(what==1 && !cam::active()&&!playPhase) cam::survey();
+        if(what==7 && !cam::active()&&!playPhase) routeinfo::capture();
         if(what>=10 && what<18 && !cam::active()&&!playPhase) cam::start((unsigned)(what-10));
         publish();
     }
@@ -135,6 +137,7 @@ private:
         if(playPhase==1&&(playGrant==1||playGrant==2)){playPhase=2;playSince=GetTickCount();}
     }
     void publish() {
+        if(routeRevision!=routeinfo::runs){routeRevision=routeinfo::runs;publishRoute();}
         set("gatewayCount",cam::count); set("adapterError",cam::adapterError); set("surveys",cam::surveys);
         set("nativeAck",ack);set("lastCommand",lastCommand);set("blocked",blocked);
         for(unsigned i=0;i<8;i++) {
@@ -165,6 +168,13 @@ private:
         if(lastRecords!=cam::recordCount){lastRecords=cam::recordCount; for(unsigned i=0;i<lastRecords;i++){char name[12]="record00";name[6]=(char)('0'+i/10);name[7]=(char)('0'+i%10);setString(name,cam::records[i].name);}set("recordCount",lastRecords);}
         set("codec",cam::videoCodec);set("setupCode",cam::setupCode);set("playCode",cam::playCode);set("rtpProof",cam::rtpProof);set("sessionError",cam::sessionError);set("streamStage",cam::streamStage);
     }
+    void publishRoute(){
+        using namespace routeinfo;
+        set("routeRuns",runs);set("routeAddrStatus",addressStatus);set("routeBestStatus",bestStatus);set("routeTableStatus",tableStatus);set("routeTableCount",tableCount);set("routeFallback",routeFallback);set("routeIfaceStatus",interfaceStatus);
+        set("routeDest",dest);set("routeMask",mask);set("routeHop",hop);set("routeType",type);set("routeMetric",metric);set("routeIndex",routeIndex);set("routeSelectedIndex",selectedIndex);set("routeSource",expectedSource);set("routeSubnet",sameSubnet);
+        for(unsigned i=0;i<count;i++){char a[12]="ifaceIp00",b[12]="ifaceMask00",c[12]="ifaceId00";a[7]=c[7]=b[9]=(char)('0'+i/10);a[8]=c[8]=b[10]=(char)('0'+i%10);set(a,interfaces[i].ip);set(b,interfaces[i].mask);set(c,interfaces[i].index);}
+        set("routeCount",count);
+    }
     void setString(const char *name,const char *s){wchar_t w[260];int n=0;while(s[n]&&n<259){w[n]=(wchar_t)(unsigned char)s[n];++n;}w[n]=0;QObject *r=reinterpret_cast<QObject*>(view->rootObject());if(r)r->setProperty(name,QVariant(text(w)));}
     void set(const char *name,int v) { QObject *r=reinterpret_cast<QObject*>(view->rootObject()); if(r) r->setProperty(name,QVariant(v)); }
     void look() {
@@ -186,7 +196,7 @@ private:
         if(visible) { view->as<QWindow>()->show(); view->as<QWindow>()->requestActivate(); }
         else view->as<QWindow>()->hide();
     }
-    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; int playPhase=0,playResult=0,playGrant=0,playerIndex=-1;unsigned playSince=0,lastRecords=0,vehicleTicks=0;bool vehicleStarted=false; 
+    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; int playPhase=0,playResult=0,playGrant=0,playerIndex=-1;unsigned playSince=0,lastRecords=0,vehicleTicks=0,routeRevision=0;bool vehicleStarted=false; 
 };
 static void tile_metacall(QObject *o,QMetaObject::Call c,int id,void **a) {
     if(c!=QMetaObject::InvokeMetaMethod) return;

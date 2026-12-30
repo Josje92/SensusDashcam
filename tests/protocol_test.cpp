@@ -3,6 +3,7 @@
 #include "../src/rtsp_session.h"
 #include "../src/recordings.h"
 #include "../src/retry.h"
+#include "../src/route_info.h"
 int main(){
     cam::U ip=0;
     assert(cam::parseIp("192.168.169.1",ip)&&ip==0xc0a8a901u&&cam::privateIp(ip));
@@ -44,4 +45,15 @@ int main(){
     assert(!cam::retrySocket(true,1,1,200,0,false,10060));
     assert(!cam::retrySocket(true,1,1,0,8,false,10060));
     assert(!cam::retrySocket(true,1,1,0,0,true,10060));
+    assert(routeinfo::fromNetwork(0x012212c6u)==0xc6122201u);
+    assert(routeinfo::onSubnet(0xc0a80122u,0xffffff00u,0xc0a801feu));
+    assert(!routeinfo::onSubnet(0xc6122201u,0xffff0000u,0xc0a801feu));
+    routeinfo::Interface ifs[2];bool valid=false;
+    unsigned table[]={1,0x012212c6u,42,0x0000ffffu,0,0,0};
+    assert(routeinfo::readAddresses(table,sizeof table,ifs,2,valid)==1&&valid&&ifs[0].index==42&&ifs[0].ip==0xc6122201u);
+    assert(routeinfo::readAddresses(table,8,ifs,2,valid)==0&&!valid);
+    assert(routeinfo::prefixLength(0xffffff00u)==24&&routeinfo::prefixLength(0xff00ff00u)==-1);
+    unsigned routes[29]={};routes[0]=2;routes[1+5]=4;routes[1+9]=10;routes[15]=0x0001a8c0u;routes[15+1]=0x00ffffffu;routes[15+4]=22;routes[15+5]=3;routes[15+9]=20;
+    routeinfo::BestRow best={};unsigned rc=0;
+    assert(routeinfo::routeCandidate(routes,sizeof routes,0xc0a801feu,best,rc)&&rc==2&&best.index==22);
 }

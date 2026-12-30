@@ -22,6 +22,22 @@ Item {
  property int detail0: 0; property int detail1: 0; property int detail2: 0; property int detail3: 0
  property int stage0: 0; property int stage1: 0; property int stage2: 0; property int stage3: 0
  property int releaseStatus: 0
+ property int routeRuns: 0; property int routeCount: 0; property int routeAddrStatus: -1; property int routeBestStatus: -1; property int routeTableStatus: -1; property int routeTableCount: 0; property int routeFallback: 0; property int routeIfaceStatus: -1
+ property int routeDest: 0; property int routeMask: 0; property int routeHop: 0; property int routeType: 0; property int routeMetric: 0; property int routeIndex: 0; property int routeSelectedIndex: 0; property int routeSource: 0; property int routeSubnet: 0
+ property int ifaceIp00: 0; property int ifaceMask00: 0; property int ifaceId00: 0
+ property int ifaceIp01: 0; property int ifaceMask01: 0; property int ifaceId01: 0
+ property int ifaceIp02: 0; property int ifaceMask02: 0; property int ifaceId02: 0
+ property int ifaceIp03: 0; property int ifaceMask03: 0; property int ifaceId03: 0
+ property int ifaceIp04: 0; property int ifaceMask04: 0; property int ifaceId04: 0
+ property int ifaceIp05: 0; property int ifaceMask05: 0; property int ifaceId05: 0
+ property int ifaceIp06: 0; property int ifaceMask06: 0; property int ifaceId06: 0
+ property int ifaceIp07: 0; property int ifaceMask07: 0; property int ifaceId07: 0
+ property int ifaceIp08: 0; property int ifaceMask08: 0; property int ifaceId08: 0
+ property int ifaceIp09: 0; property int ifaceMask09: 0; property int ifaceId09: 0
+ property int ifaceIp10: 0; property int ifaceMask10: 0; property int ifaceId10: 0
+ property int ifaceIp11: 0; property int ifaceMask11: 0; property int ifaceId11: 0
+ function iface(prefix,i) { return root[prefix+(i<10?"0":"")+i] }
+ function apiStatus(n) { return n===-1?"Unavailable":n===0?"OK":"Error "+n }
  property int registrationCount: 0
  property int attempts0: 0; property int attempts1: 0; property int attempts2: 0; property int attempts3: 0; property int attempts4: 0
  property int first0: 0; property int first1: 0; property int first2: 0; property int first3: 0; property int first4: 0
@@ -89,8 +105,25 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.5"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.6"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
+       Rectangle {
+         width: parent.width; height: 65; radius: 8; color: "#365472"; opacity: root.busy?0.5:1
+         Text { anchors.centerIn: parent; text: "Network topology · read only"; font.pixelSize: 25; color: "white" }
+         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(7) }
+       }
+       Column {
+         width: parent.width; spacing: 8; visible: root.routeRuns>0
+         Text { width: parent.width; text: "IHU network snapshot #"+root.routeRuns; font.pixelSize: 26; font.bold: true; color: "white" }
+         Text { width: parent.width; text: "Target: 192.168.1.254 · BestRoute "+root.apiStatus(root.routeBestStatus)+" · BestInterface "+root.apiStatus(root.routeIfaceStatus); font.pixelSize: 21; color: "#b1c8d8"; wrapMode: Text.WordWrap }
+         Text { width: parent.width; visible: root.routeBestStatus===0||root.routeFallback===1; text: (root.routeFallback?"Route candidate: ":"Destination: ")+root.ip(root.routeDest)+" / "+root.ip(root.routeMask)+"\nNext hop: "+root.ip(root.routeHop)+" · Interface #"+root.routeIndex+" · Type "+root.routeType+"\nSource candidate: "+(root.routeSource?root.ip(root.routeSource):"unknown")+" · Metric "+root.routeMetric; font.pixelSize: 22; color: "white"; wrapMode: Text.WordWrap }
+         Text { width: parent.width; text: "Route table: "+root.apiStatus(root.routeTableStatus)+" · "+root.routeTableCount+" rows\nAddress table: "+root.apiStatus(root.routeAddrStatus)+" · "+root.routeCount+" shown"+(root.routeAddrStatus===0?(root.routeSubnet?" · Target subnet visible":" · No direct target subnet"):""); font.pixelSize: 22; color: "#b1c8d8"; wrapMode: Text.WordWrap }
+         Text { width: parent.width; visible: root.routeIfaceStatus===0; text: "BestInterface index: "+root.routeSelectedIndex; font.pixelSize: 21; color: "white" }
+         Repeater {
+           model: root.routeCount
+           Text { width: panel.width; text: "#"+root.iface("ifaceId",index)+" · "+root.ip(root.iface("ifaceIp",index))+" / "+root.ip(root.iface("ifaceMask",index)); font.pixelSize: 22; color: "white"; wrapMode: Text.WordWrap }
+         }
+       }
        Rectangle {
          width: parent.width; height: 65; radius: 8; color: "#245143"; opacity: root.busy?0.5:1
          Text { anchors.centerIn: parent; text: "Live View · experimental"; font.pixelSize: 25; color: "white" }
