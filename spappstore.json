@@ -6,15 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.0-beta",
-      "versionCode": 1,
-      "summary": "Parked-only manual HTTP and RTSP diagnostics. No playback yet.",
+      "version": "0.1.1-beta",
+      "versionCode": 2,
+      "summary": "Direct Mangoal connection and read-only HTTP/RTSP protocol diagnostics. No playback yet.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.0-beta.zip",
-      "size": 40332,
-      "sha256": "64d2d2d37feb6cdb3dde6d48f5839dd288b05b8409f36ffa335e28e51efbf4f7",
+      "url": "packages/0x000000F7-0.1.1-beta.zip",
+      "size": 42550,
+      "sha256": "9c215a8e4e856afa934ade829fc9d97d36be3629789e1dcf294d335282acd0cc",
       "ihu": [
         "3.2"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0-beta",
+          "versionCode": 1,
+          "url": "packages/0x000000F7-0.1.0-beta.zip",
+          "size": 40332,
+          "sha256": "64d2d2d37feb6cdb3dde6d48f5839dd288b05b8409f36ffa335e28e51efbf4f7",
+          "ihu": [
+            "3.2"
+          ]
+        }
       ]
     }
   ]
