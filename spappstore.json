@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.2-beta",
-      "versionCode": 3,
-      "summary": "Direct Mangoal connection and read-only HTTP/RTSP protocol diagnostics. No playback yet.",
+      "version": "0.1.3-beta",
+      "versionCode": 4,
+      "summary": "Mangoal RTSP TCP video transport diagnostics. No playback yet.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.2-beta.zip",
-      "size": 44552,
-      "sha256": "7e816131985278c6fa6dc2757ef8ecd09af715913d0da1aaa694550eb67330ce",
+      "url": "packages/0x000000F7-0.1.3-beta.zip",
+      "size": 49911,
+      "sha256": "5218ee4f6da8ce044dcf0ec21d4bf542ba6e906507a03dedb91dc2a634baaa60",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.2-beta",
+          "versionCode": 3,
+          "url": "packages/0x000000F7-0.1.2-beta.zip",
+          "size": 44552,
+          "sha256": "7e816131985278c6fa6dc2757ef8ecd09af715913d0da1aaa694550eb67330ce",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.1-beta",
           "versionCode": 2,
