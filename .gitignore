@@ -5,3 +5,7 @@
 /build/
 /upload/
 __pycache__/
+
+.sdk/
+out/
+__pycache__/

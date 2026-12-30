@@ -1,0 +1,4 @@
+SensusDashcam: GPL-3.0-or-later. No warranty. Source: https://github.com/Josje92/SensusDashcam
+Qt/IVI view host adapted from the wireless diagnostic app in https://github.com/Josje92/SensusCarPlay-Source (fork of klusekP/SensusCarPlay-Source), pinned commit adbe84c82d45694fbfa22b02b0e66c86562370c9.
+Host originally adapted from AYastrebov sensus-apps (MIT); runtime from OpenIHU by X119 (MIT); build tools from SensusAndroidAutoPlus by aaayd (GPL-3.0). See accompanying licenses and upstream notices.
+No affiliation with Volvo or Mangoal. No Volvo firmware or media is distributed.

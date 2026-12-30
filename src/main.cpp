@@ -1,0 +1,207 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * SensusDashcam diagnostic view; Qt/IVI host adapted from SensusCarPlay-Source. */
+#include "qt51.h"
+enum { SCREEN_W=768, SCREEN_H=1024 };
+void operator delete(void *) noexcept {}
+void operator delete(void *, unsigned int) noexcept {}
+static wchar_t g_dir[260];
+#include "camera.h"
+static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
+
+static struct {
+  void (*construct)(void *);
+  void (*will_done)(const void *, int);
+  void (*did_done)(const void *, int);
+  void (*full_screen)(const void *);
+  void (*describe)(void *, void *name, void *spoken, void *icon, int slider, unsigned, unsigned, unsigned, int);
+} ivi;
+class SystemUi { public: Layout layout() const; };       /* only to get a method call that returns a struct */
+typedef Layout (SystemUi::*LayoutFn)() const;
+static LayoutFn ivi_layout;
+static void *sysui;
+
+static bool load_ivi()
+{
+  HANDLE dll = LoadLibraryW(L"IVIExtension.dll");
+  if (!dll) { ihu_log(L"[host] IVIExtension.dll: error %u", GetLastError()); return false; }
+  void *layout = 0;
+  const struct { void **to; const wchar_t *name; } want[] = {
+    { (void **)&ivi.construct, L"??0QIVIBuiltInSystemUI@@QAA@XZ" },
+    { &layout, L"?getWidgetAttribute@QIVIBuiltInSystemUI@@QBA?AUSystemUI_LayoutInfo@@XZ" },
+    { (void **)&ivi.will_done, L"?reportWillSetWidgetStateCompleted@QIVIBuiltInSystemUI@@QBAXW4PausingResult@1@@Z" },
+    { (void **)&ivi.did_done, L"?reportDidSetWidgetStateCompleted@QIVIBuiltInSystemUI@@QBAXW4DrawingResult@1@@Z" },
+    { (void **)&ivi.full_screen, L"?requestFullScreenView@QIVIBuiltInSystemUI@@QBAXXZ" },
+    { (void **)&ivi.describe, L"?registerAppDescriptions@QIVIBuiltInSystemUI@@QAAXVQString@@00W4SliderType@1@III_N@Z" },
+  };
+  for (unsigned i = 0; i < sizeof want / sizeof *want; i++)
+    if (!(*want[i].to = GetProcAddressW(dll, want[i].name))) { ihu_log(L"[host] IVIExtension.dll has no %s", want[i].name); return false; }
+  static_assert(sizeof ivi_layout == sizeof layout, "a plain method pointer");
+  memcpy(&ivi_layout, &layout, sizeof layout);
+  sysui = ihu_alloc(1024);                               /* the real object is far smaller */
+  ivi.construct(sysui);
+  return true;
+}
+
+/* The collapsed tile shows a name and picture that the app gives. The unit would draw them over the open app too, so
+ * there they are cleared. The called function takes over the three strings and frees them. */
+static void describe(bool collapsed)
+{
+  wchar_t icon[300];
+  void *s[3];
+  wsprintfW(icon, L"%stile.png", g_dir);
+  new (&s[0]) QString(text(collapsed ? L"Sensus Dashcam" : L""));
+  new (&s[1]) QString(text(L""));
+  new (&s[2]) QString(text(collapsed ? icon : L""));
+  ivi.describe(sysui, &s[0], &s[1], &s[2], 0, 0, 0, 0, 0);
+}
+// Qt 5.1 metadata: last two slots take an int and no arguments respectively.
+#define NAMES "TileShell\0onWill\0\0onDid\0onFrame\0onFull\0onProbe\0onDraw"
+#define ENTRY(i, at, n) { -1, n, 0, 8 * 16 - i * 16 + at }
+static const struct { QByteArrayData d[8]; char s[sizeof NAMES]; } tile_strings = {
+  { ENTRY(0,0,9), ENTRY(1,10,6), ENTRY(2,17,0), ENTRY(3,18,5), ENTRY(4,24,7), ENTRY(5,32,6), ENTRY(6,39,7), ENTRY(7,47,6) }, NAMES };
+static const unsigned tile_data[] = {
+  7,0,0,0,6,14,0,0,0,0,0,0,0,0,
+  1,0,44,2,0x0a, 3,0,45,2,0x0a, 4,0,46,2,0x0a, 5,0,47,2,0x0a,
+  6,1,48,2,0x0a, 7,0,51,2,0x0a,
+  43,43,43,43,43,2,2,43,0 };
+static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a);
+extern const QMetaObject *const object_meta __asm__("__imp_?staticMetaObject@QObject@@2UQMetaObject@@B");
+static QMetaObject tile_meta = { 0, &tile_strings, tile_data, tile_metacall, 0, 0 };
+
+enum { COLLAPSED = 2, TILE = 3, FULL = 4 };              /* Layout.state */
+class TileShell : public QObject {
+public:
+    explicit TileShell(QQuickView *v):QObject(0),view(v),last(),shown(false),described(0),settle(0) {}
+    const QMetaObject *metaObject() const override { return &tile_meta; }
+    int qt_metacall(QMetaObject::Call c,int id,void **a) override {
+        id=QObject::qt_metacall(c,id,a);
+        if(id>=0 && c==QMetaObject::InvokeMetaMethod) { if(id<6) tile_metacall(this,c,id,a); id-=6; }
+        return id;
+    }
+    void onWill() { described=0; settle=15; ivi.will_done(sysui,1); }
+    void onDid() { look(); ivi.did_done(sysui,0); settle=15; }
+    void onFrame() {}
+    void onFull() { if(sysui && last.state==TILE) ivi.full_screen(sysui); }
+    void onProbe(int what) {
+        if(last.state!=FULL || !shown) return;
+        if(what==0) cam::stop(6);
+        if(what==1 && !cam::active()) cam::survey();
+        if(what>=10 && what<18 && !cam::active()) cam::start((unsigned)(what-10));
+        publish();
+    }
+    void begin() { look(); settle=20; startTimer(100,Qt::CoarseTimer); }
+protected:
+    void timerEvent(QTimerEvent *) override {
+        look();
+        if(cam::active()) {
+            if(last.state!=FULL || !shown) cam::stop(6); else cam::tick();
+        }
+        publish();
+    }
+private:
+    void publish() {
+        set("gatewayCount",cam::count); set("adapterError",cam::adapterError);
+        for(unsigned i=0;i<8;i++) {
+            const char *names[]={"gateway0","gateway1","gateway2","gateway3","gateway4","gateway5","gateway6","gateway7"};
+            set(names[i],(int)cam::gateways[i].ip);
+        }
+        set("phase",cam::phase);set("httpCode",cam::codes[0]);set("rtspCode",cam::codes[1]);
+        set("httpError",cam::errors[0]);set("rtspError",cam::errors[1]);
+    }
+    void set(const char *name,int v) { QObject *r=reinterpret_cast<QObject*>(view->rootObject()); if(r) r->setProperty(name,QVariant(v)); }
+    void look() {
+        Layout l=(reinterpret_cast<SystemUi*>(sysui)->*ivi_layout)();
+        int now=l.state==COLLAPSED?1:2;
+        if(described!=now) { described=now; describe(now==1); }
+        bool visible=(l.state==TILE || l.state==FULL) && l.w>0 && l.h>0;
+        if(memcmp(&l,&last,sizeof l)) {
+            last=l;
+            if(visible) {
+                int y=l.y,h=l.h;
+                if(l.state==TILE && l.free_y>l.y && l.free_y<l.y+l.h) { h-=l.free_y-l.y; y=l.free_y; }
+                set("placeX",l.x); set("placeY",y); set("placeWidth",l.w>SCREEN_W?SCREEN_W:l.w);
+                set("placeHeight",h>SCREEN_H?SCREEN_H:h); set("full",l.state==FULL);
+            }
+        }
+        if(visible==shown) return;
+        shown=visible; set("activePane",visible);
+        if(visible) { view->as<QWindow>()->show(); view->as<QWindow>()->requestActivate(); }
+        else view->as<QWindow>()->hide();
+    }
+    QQuickView *view; Layout last; bool shown; int described,settle; 
+};
+static void tile_metacall(QObject *o,QMetaObject::Call c,int id,void **a) {
+    if(c!=QMetaObject::InvokeMetaMethod) return;
+    TileShell *t=static_cast<TileShell*>(o);
+    switch(id) { case 0:t->onWill();break;case 1:t->onDid();break;case 2:t->onFrame();break;case 3:t->onFull();break;case 4:t->onProbe(*(int*)a[1]);break;case 5:break; }
+}
+static void link(void *from, const char *signal, TileShell *to, const char *slot)
+{
+  /* "2" and "1" are what Qt's SIGNAL and SLOT macros put in front */
+  QMetaObject::Connection c = QObject::connect(reinterpret_cast<QObject *>(from), signal, to, slot, Qt::AutoConnection);
+  if (!c.d) {
+    wchar_t w[64];
+    int i = 0;
+    for (; signal[i] && i < 63; i++) w[i] = signal[i];
+    w[i] = 0;
+    ihu_log(L"[host] NOT connected: %s", w);
+  }
+}
+
+static void on_qt_message(QtMsgType kind, const QMessageLogContext &, const QString &s) { ihu_log(L"[qt %d] %s", (int)kind, (const wchar_t *)s.utf16()); }
+
+/* ---- start ---- */
+
+/* QtArbiter passes the ID of this run and the package ID. Qt reads them to register the process with the unit, so they
+ * must reach it; CE leaves the program's name out of the command line, and it is put back in front. */
+static char *g_argv[18];
+static int g_argc;
+static void read_arguments()
+{
+  static char buf[1200];
+  int o = 0;
+  bool quoted = false;
+  g_argv[g_argc++] = buf;
+  const char *name = "SensusDashcam.exe";
+  while ((buf[o++] = *name++)) {}
+  for (const wchar_t *c = ihu_cmdline; c && *c && g_argc < 17 && o < 1190;) {
+    if (*c == ' ' || *c == '\t') { c++; continue; }
+    g_argv[g_argc++] = buf + o;
+    for (; *c && o < 1190 && (quoted || (*c != ' ' && *c != '\t')); c++) {
+      if (*c == '"') quoted = !quoted;
+      else buf[o++] = *c < 128 ? (char)*c : '?';
+    }
+    buf[o++] = 0;
+  }
+}
+extern "C" int ihu_main(void) {
+    wchar_t path[320];
+    int n=(int)GetModuleFileNameW(0,g_dir,260);
+    if(n<=0 || n>=260) return 1;
+    while(n>0 && g_dir[n-1]!=L'\\') --n;
+    if(n<2) return 1;
+    g_dir[n]=0;
+    // Do not write to the car's settings or hold a service open.
+    read_arguments();
+    qInstallMessageHandler(on_qt_message);
+    new(ihu_alloc(1024)) QGuiApplication(g_argc,g_argv,0x050100);
+    QQuickView *view=new(ihu_alloc(1024)) QQuickView(0);
+    view->setResizeMode(QQuickView::SizeRootObjectToView);
+    view->as<QWindow>()->resize(SCREEN_W,SCREEN_H);
+    view->as<QQuickWindow>()->setColor(QColor(Qt::transparent));
+    if(!load_ivi()) return 2;
+    tile_meta.superdata=object_meta;
+    TileShell *shell=new(ihu_alloc(sizeof(TileShell)+64)) TileShell(view);
+    link(view,"2frameSwapped()",shell,"1onFrame()");
+    link(sysui,"2notifyWillSetWidgetState()",shell,"1onWill()");
+    link(sysui,"2notifyDidSetWidgetState()",shell,"1onDid()");
+    wsprintfW(path,L"%sqml\\main.qml",g_dir);
+    view->setSource(QUrl::fromLocalFile(text(path)));
+    if(!view->rootObject()) { wsprintfW(path,L"%sqml\\problem.qml",g_dir); view->setSource(QUrl::fromLocalFile(text(path))); }
+    if(!view->rootObject()) return 1;
+    link(view->rootObject(),"2wantsFullScreen()",shell,"1onFull()");
+    link(view->rootObject(),"2probe(int)",shell,"1onProbe(int)");
+    shell->begin();
+    return QGuiApplication::exec();
+}
+
