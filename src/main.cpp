@@ -80,7 +80,7 @@ public:
         if(id>=0 && c==QMetaObject::InvokeMetaMethod) { if(id<6) tile_metacall(this,c,id,a); id-=6; }
         return id;
     }
-    void onWill() { if(playPhase)stopPlayer(3); described=0; settle=15; ivi.will_done(sysui,1); }
+    void onWill() { if(cam::scopedPermit)cam::stop(6); if(playPhase)stopPlayer(3); described=0; settle=15; ivi.will_done(sysui,1); }
     void onDid() { look(); ivi.did_done(sysui,0); settle=15; }
     void onFrame() {}
     void onFull() { if(sysui && last.state==TILE) ivi.full_screen(sysui); }
@@ -88,6 +88,8 @@ public:
         ++ack; lastCommand=what;
         if(last.state!=FULL || !shown) { blocked=1;publish();return; }
         blocked=0;
+        if(fw::eng&&!cam::active()){blocked=1;fw::close();publish();return;}
+        if(what==8 && !cam::active()&&!playPhase)cam::startScoped();
         if(what==2 && !cam::active() && !playPhase) cam::startKnown(true);
         if(what==3 && !cam::active() && !playPhase) cam::startKnown(false);
         if(what==0) {if(playPhase)stopPlayer(1);else cam::stop(6);}
@@ -109,6 +111,7 @@ protected:
         if(cam::active()) {
             if(last.state!=FULL || !shown) cam::stop(6); else cam::tick();
         }
+        if(!cam::scopedPermit)fw::cleanup();
         publish();
     }
 private:
@@ -152,7 +155,7 @@ private:
         set("localIp",(int)cam::chosenLocal);set("targetIp",(int)cam::testedTarget);
         set("tcpMask",cam::tcp[0]+2*cam::tcp[1]+4*cam::tcp[2]+8*cam::tcp[3]+16*cam::tcp[4]);
         set("step",cam::which);
-        set("registered",cam::usePermit);
+        set("registered",cam::usePermit);set("scopedTest",cam::lastScoped);set("fwRuns",fw::runs);set("fwStage",fw::stage);set("fwCode",fw::code);set("fwVerified",fw::verified);set("fwActive",fw::eng?1:0);set("fwCloseCode",fw::closeCode);
         const char *g[]={"grant0","grant1","grant2","grant3"};
         const char *d[]={"detail0","detail1","detail2","detail3"};
         const char *s[]={"stage0","stage1","stage2","stage3"};
@@ -272,6 +275,8 @@ extern "C" int ihu_main(void) {
     bool connected=link(view->rootObject(),"2probe(int)",shell,"1onProbe(int)");
     reinterpret_cast<QObject*>(view->rootObject())->setProperty("probeConnected",QVariant((int)connected));
     shell->begin();
-    return QGuiApplication::exec();
+    int result=QGuiApplication::exec();
+    if(cam::active())cam::stop(6);
+    fw::close();return result;
 }
 

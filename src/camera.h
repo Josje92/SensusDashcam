@@ -5,6 +5,7 @@
 #include "rtsp_session.h"
 #include "recordings.h"
 #include "retry.h"
+#include "firewall.h"
 namespace cam {
 struct Gateway {U ip,local;};
 static Gateway gateways[8]; static U count,adapterError=~0u;
@@ -13,7 +14,7 @@ static const U mangoalIp=0xc0a801feu;
 static int codes[5],errors[5]; static U phase, xmlMatch, sdpMatch, chosenLocal, testedTarget;
 static U tcp[5],attempts[5],plan[5],cursor,limit=2,registrations; static int firstError[5];
 static int groupGrant; static bool groupRtsp;
-static bool usePermit;
+static bool usePermit,scopedPermit,lastScoped; static U scopedSince;
 static int grant[5],grantDetail[5],socketStage[5];
 static void survey() {
     ++surveys; count=0; memset(gateways,0,sizeof gateways); adapterError=~0u;
@@ -64,7 +65,7 @@ static bool init(){
 struct Address{alignas(4) unsigned char b[16];};
 static Address address(U ip,U port){Address a={};a.b[0]=2;a.b[2]=port>>8;a.b[3]=port;for(U i=0;i<4;i++)a.b[4+i]=ip>>(24-8*i);return a;}
 static void closeSocket(){if(sock!=none){api.close(sock);sock=none;}}
-static void stop(U state){if(state==6&&which==4&&active())fileState=4;closeSocket();permit::release();if(initialized){api.cleanup();initialized=false;}phase=state;}
+static void stop(U state){if(state==6&&which==4&&active())fileState=4;closeSocket();permit::release();if(initialized){api.cleanup();initialized=false;}if(scopedPermit){fw::close();scopedPermit=false;}phase=state;}
 static void append(const char *s){while(*s&&length<sizeof request-1)request[length++]=*s++;}
 static void decimal(U x){if(x>=100)request[length++]=(char)('0'+x/100);if(x>=10)request[length++]=(char)('0'+x/10%10);request[length++]=(char)('0'+x%10);}
 static void host(){for(U i=0;i<4;i++){if(i)append(".");decimal((target>>(24-i*8))&255);}}
@@ -172,7 +173,8 @@ static void reset(){
     xmlMatch=sdpMatch=chosenLocal=0;which=0;streamStage=0;videoCodec=setupCode=playCode=rtpProof=sessionError=0;payloadType=-1;track[0]=session[0]=baseUri[0]=0;
 }
 static void begin(U ip,U bindIp,bool known,bool registered=false){
-    usePermit=registered;
+    if(fw::eng)return;
+    lastScoped=false;usePermit=registered;
     reset();testedTarget=ip;
     // Group same-transport requests under one registration. Put the useful camera queries first.
     if(known&&registered){limit=5;plan[0]=2;plan[1]=4;plan[2]=0;plan[3]=3;plan[4]=1;recordCount=fileState=0;fileStatus=-999;}
@@ -195,10 +197,18 @@ static void startKnown(bool registered){
     begin(mangoalIp,0,true,registered);
 }
 static void startFiles(){
- if(active())return;
- usePermit=true;reset();limit=2;plan[0]=2;plan[1]=4;which=2;recordCount=fileState=0;fileStatus=-999;
+ if(active()||fw::eng)return;
+ lastScoped=false;usePermit=true;reset();limit=2;plan[0]=2;plan[1]=4;which=2;recordCount=fileState=0;fileStatus=-999;
  testedTarget=target=mangoalIp;local=0;
  if(!init()){fileState=4;stop(5);return;}next();
+}
+static void startScoped(){
+ if(active()||fw::eng)return;
+ lastScoped=true;usePermit=false;reset();limit=5;plan[0]=2;plan[1]=4;plan[2]=0;plan[3]=3;plan[4]=1;
+ which=2;recordCount=fileState=0;fileStatus=-999;testedTarget=target=mangoalIp;local=0;
+ if(!fw::start()){stop(5);return;}
+ scopedPermit=true;scopedSince=GetTickCount();
+ if(!init()){stop(5);return;}next();
 }
 static void finishFiles(int error,bool complete){
  int code=currentCode();Span data={fileResponse,received};Span body=bodyOf(data);
@@ -210,6 +220,7 @@ static void finishFiles(int error,bool complete){
 }
 static void tick(){
  if(!active())return;
+ if(scopedPermit&&GetTickCount()-scopedSince>=60000u){stop(6);return;}
  if(phase==7){advancePermit(permit::poll());return;}
  if(usePermit&&groupGrant>0){
     int result=permit::poll();groupGrant=result;grant[which]=result;
@@ -217,23 +228,23 @@ static void tick(){
  }
  if(phase==9){if(GetTickCount()-started>=1500)openSocket();return;}
  if(phase==8){if(GetTickCount()-started>=1500*attempts[which])openSocket();return;}
- if(GetTickCount()-started>=(which==4?12000u:6500u)){if(which==4){finishFiles(10060,false);return;}if(which==3&&usePermit&&streamStage){teardown();streamFinish(6);return;}int code=currentCode();finish(code,code>0?0:10060);return;}
+ if(GetTickCount()-started>=(which==4?12000u:6500u)){if(which==4){finishFiles(10060,false);return;}if(which==3&&(usePermit||scopedPermit)&&streamStage){teardown();streamFinish(6);return;}int code=currentCode();finish(code,code>0?0:10060);return;}
  if(phase==1){
     socketStage[which]=4;struct Set{U count,s[1];};Set good={1,{sock}},bad={1,{sock}};int tv[2]={0,0};
     int n=api.select(0,0,&good,&bad,tv);
     if(n<0){finish(0,fault());return;}if(!n)return;
     int e=0,k=4;if(api.state(sock,0xffff,0x1007,&e,&k)||e||!good.count){finish(0,e?e:fault());return;}connected();
  }
- if(phase==2){socketStage[which]=5;int n=api.send(sock,request+offset,length-offset,0);if(n>0){offset+=(U)n;if(offset==length)phase=3;}else if(!n||fault()!=10035){if(which==3&&usePermit&&streamStage){teardown();streamFinish(7);return;}finish(0,n?fault():0);return;}}
+ if(phase==2){socketStage[which]=5;int n=api.send(sock,request+offset,length-offset,0);if(n>0){offset+=(U)n;if(offset==length)phase=3;}else if(!n||fault()!=10035){if(which==3&&(usePermit||scopedPermit)&&streamStage){teardown();streamFinish(7);return;}finish(0,n?fault():0);return;}}
  if(phase==3){
     socketStage[which]=6;char *buf=which==4?fileResponse:response;U cap=which==4?sizeof fileResponse:sizeof response;int n=api.recv(sock,buf+received,cap-received,0);
     if(n>0){
         received+=(U)n;int code=currentCode();
         if(which==4){Span data={fileResponse,received};Span body=bodyOf(data);Span len=header(data,"Content-Length:");int total=len.p?number(len):-1;if(code<0||(code>0&&code!=200)){finishFiles(0,true);return;}if(body.p&&total>=0&&body.n>=(U)total){finishFiles(0,true);return;}if(received==cap){finishFiles(0,false);return;}return;}
         if(which!=3||!streamStage)fingerprint();
-        if(which==3&&usePermit){inspectStream();return;}
+        if(which==3&&(usePermit||scopedPermit)){inspectStream();return;}
         if(code<0 || (code>0&&(which<2 || (xmlMatch&&which==2) || (sdpMatch&&which==3))) || received==sizeof response){finish(code?code:-1,0);return;}
-    } else if(!n||fault()!=10035){if(which==4){finishFiles(n?fault():0,!n);return;}if(which==3&&usePermit&&streamStage){streamFinish(7);return;}int code=currentCode();finish(code?code:received?-1:0,n?fault():0);}
+    } else if(!n||fault()!=10035){if(which==4){finishFiles(n?fault():0,!n);return;}if(which==3&&(usePermit||scopedPermit)&&streamStage){streamFinish(7);return;}int code=currentCode();finish(code?code:received?-1:0,n?fault():0);}
  }
 }
 }

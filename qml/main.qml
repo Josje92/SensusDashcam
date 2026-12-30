@@ -18,6 +18,7 @@ Item {
  property int blocked: 0; property int probeConnected: -1; property int taps: 0
  property int sent: -1
  property int registered: 0
+ property int scopedTest: 0; property int fwRuns: 0; property int fwStage: 0; property int fwCode: 0; property int fwVerified: 0; property int fwActive: 0; property int fwCloseCode: 0
  property int grant0: 0; property int grant1: 0; property int grant2: 0; property int grant3: 0
  property int detail0: 0; property int detail1: 0; property int detail2: 0; property int detail3: 0
  property int stage0: 0; property int stage1: 0; property int stage2: 0; property int stage3: 0
@@ -77,6 +78,7 @@ Item {
  property int codec: 0; property int setupCode: 0; property int playCode: 0
  property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
  function permission(g,d) {
+   if(scopedTest) return "Scoped WFP ("+fwVerified+"/2 verified)"
    if(!registered) return "Raw socket"
    if(g===1) return "Granted"
    if(g===2) return "Accepted; no callback"
@@ -105,8 +107,14 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.6"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.7"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
+       Rectangle {
+         width: parent.width; height: 74; radius: 8; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
+         Text { anchors.centerIn: parent; text: "Scoped firewall test · Mangoal"; font.pixelSize: 25; color: "white" }
+         MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(8) }
+       }
+       Text { width: parent.width; visible: root.fwRuns>0; text: "Firewall: "+(["","Load WFP","Resolve WFP APIs","Get app identity","Open dynamic session","Add sublayer","Add HTTP rule","Verify HTTP rule","Add RTSP rule","Verify RTSP rule","Both rules verified"][root.fwStage]||"Unknown")+" · "+root.fwVerified+"/2 verified"+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+"\n"+(root.fwActive?(root.fwCloseCode?"Cleanup failed; retrying (0x"+(root.fwCloseCode>>>0).toString(16)+")":"Temporary session open"):"No active rule session"); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Rectangle {
          width: parent.width; height: 65; radius: 8; color: "#365472"; opacity: root.busy?0.5:1
          Text { anchors.centerIn: parent; text: "Network topology · read only"; font.pixelSize: 25; color: "white" }

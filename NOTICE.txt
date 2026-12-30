@@ -4,3 +4,5 @@ Host originally adapted from AYastrebov sensus-apps (MIT); runtime from OpenIHU 
 No affiliation with Volvo or Mangoal. No Volvo firmware or media is distributed.
 
 Vehicle-state event callback adapted from aaayd Plex 1.0.1 (view/car.c), GPL-3.0, originally Android Auto+. Source: https://github.com/aaayd/SPAppstore-Repo/blob/main/sources/Plex-1.0.1.zip . No Plex assets, proprietary code or video decoder are included.
+
+32-bit IHU WFP structure layouts adapted from aaayd/SPAppstore core/platform/firewall_ihu.c, https://github.com/aaayd/SPAppstore/blob/main/core/platform/firewall_ihu.c; app/destination-specific diagnostic rules and readback verification added in SensusDashcam.
