@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.5-beta",
-      "versionCode": 6,
-      "summary": "Grouped camera network registration, recording list and RTSP diagnostics.",
+      "version": "0.1.6-beta",
+      "versionCode": 7,
+      "summary": "Read-only IHU network topology, camera connectivity and playback diagnostics.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.5-beta.zip",
-      "size": 56563,
-      "sha256": "0a298df3dcc044b9da0376d92e287833cfe5cb19378578e02870f2f208655bc7",
+      "url": "packages/0x000000F7-0.1.6-beta.zip",
+      "size": 59010,
+      "sha256": "3b7ca93a47a485c39828411ad144249d870f8fee19647b29887a54ff2e260aea",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.5-beta",
+          "versionCode": 6,
+          "url": "packages/0x000000F7-0.1.5-beta.zip",
+          "size": 56563,
+          "sha256": "0a298df3dcc044b9da0376d92e287833cfe5cb19378578e02870f2f208655bc7",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.4-beta",
           "versionCode": 5,
