@@ -12,6 +12,12 @@ inline bool parseIp(const char *s,U &out) {
         ip=(ip<<8)|v;}
     out=ip;return true;
 }
+inline bool contains(const char *data,U n,const char *needle) {
+    U m=0;while(needle[m])++m;
+    if(m>n)return false;
+    for(U i=0;i<=n-m;i++){U j=0;while(j<m&&data[i+j]==needle[j])++j;if(j==m)return true;}
+    return false;
+}
 inline int status(const char *s,U n,bool rtsp) {
     const char *prefix=rtsp?"RTSP/1.0 ":"HTTP/1.";
     U len=rtsp?9:7;

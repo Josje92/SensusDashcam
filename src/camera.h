@@ -3,10 +3,13 @@
 #include "protocol.h"
 namespace cam {
 struct Gateway {U ip,local;};
-static Gateway gateways[8]; static U count,adapterError;
-static int codes[2],errors[2]; static U phase;
+static Gateway gateways[8]; static U count,adapterError=~0u;
+static U surveys;
+static const U mangoalIp=0xc0a801feu;
+static int codes[4],errors[4]; static U phase, xmlMatch, sdpMatch, chosenLocal, testedTarget;
+static U tcp[4]; static U limit=2;
 static void survey() {
-    count=0; memset(gateways,0,sizeof gateways); adapterError=~0u;
+    ++surveys; count=0; memset(gateways,0,sizeof gateways); adapterError=~0u;
     HANDLE lib=LoadLibraryW(L"iphlpapi.dll"); if(!lib)return;
     typedef U (*Fn)(void*,U*);
     Fn get=(Fn)GetProcAddressW(lib,L"GetAdaptersInfo");
@@ -33,9 +36,10 @@ static struct {
  int (*bind)(U,const void*,int),(*connect)(U,const void*,int),(*recv)(U,void*,int,int),(*send)(U,const void*,int,int),(*close)(U),(*select)(int,void*,void*,void*,const void*),(*control)(U,long,U*),(*error)(),(*state)(U,int,int,void*,int*);
 } api;
 static HANDLE dll; static bool initialized;
+static int (*sockname)(U,void*,int*);
 static const U none=~0u;
 static U sock=none, target, local, which, started, offset, length, received;
-static char request[160], response[256];
+static char request[240], response[4096];
 static bool active(){return phase>=1&&phase<=3;}
 static U fault(){return api.error?(U)api.error():0;}
 static bool init(){
@@ -43,6 +47,7 @@ static bool init(){
  const struct {void **p; const wchar_t *n;} f[]={
  {(void**)&api.startup,L"WSAStartup"},{(void**)&api.cleanup,L"WSACleanup"},{(void**)&api.open,L"socket"},{(void**)&api.bind,L"bind"},{(void**)&api.connect,L"connect"},{(void**)&api.recv,L"recv"},{(void**)&api.send,L"send"},{(void**)&api.close,L"closesocket"},{(void**)&api.select,L"select"},{(void**)&api.control,L"ioctlsocket"},{(void**)&api.error,L"WSAGetLastError"},{(void**)&api.state,L"getsockopt"}};
  for(auto &x:f)if(!(*x.p=GetProcAddressW(dll,x.n)))return false;
+ sockname=(int(*)(U,void*,int*))GetProcAddressW(dll,L"getsockname");
  alignas(8) static char wsa[1024];if(api.startup(0x0202,wsa))return false;initialized=true;return true;
 }
 struct Address{alignas(4) unsigned char b[16];};
@@ -53,39 +58,70 @@ static void append(const char *s){while(*s&&length<sizeof request-1)request[leng
 static void decimal(U x){if(x>=100)request[length++]=(char)('0'+x/100);if(x>=10)request[length++]=(char)('0'+x/10%10);request[length++]=(char)('0'+x%10);}
 static void host(){for(U i=0;i<4;i++){if(i)append(".");decimal((target>>(24-i*8))&255);}}
 static void next();
-static void finish(int code,int error){codes[which]=code;errors[which]=error;closeSocket();if(which==0){which=1;next();}else stop(4);}
+static bool rtsp(){return which==1||which==3;}
+static void connected(){
+    tcp[which]=1; phase=2;
+    if(sockname){Address a={};int n=16;if(!sockname(sock,a.b,&n)&&n==16)chosenLocal=(U)a.b[4]<<24|(U)a.b[5]<<16|(U)a.b[6]<<8|a.b[7];}
+}
+static int currentCode(){return status(response,received,rtsp());}
+static void fingerprint(){
+    if(which==2 && contains(response,received,"<Cmd>3012</Cmd>") && contains(response,received,"<Status>"))xmlMatch=1;
+    if(which==3 && contains(response,received,"m=video") && contains(response,received,"v=0"))sdpMatch=1;
+}
+static void finish(int code,int error){
+    codes[which]=code;errors[which]=error;closeSocket();
+    if(++which<limit)next();else stop(4);
+}
 static void next(){
     started=GetTickCount();offset=length=received=0;
-    if(which==0){append("GET / HTTP/1.0\r\nHost: ");host();append("\r\nConnection: close\r\n\r\n");}
-    else {append("OPTIONS rtsp://");host();append(":554/ RTSP/1.0\r\nCSeq: 1\r\n\r\n");}
+    if(which==0||which==2){append(which==0?"GET / HTTP/1.0\r\nHost: ":"GET /?custom=1&cmd=3012 HTTP/1.0\r\nHost: ");host();append("\r\nConnection: close\r\n\r\n");}
+    else if(which==1){append("OPTIONS rtsp://");host();append(":554/ RTSP/1.0\r\nCSeq: 1\r\n\r\n");}
+    else {append("DESCRIBE rtsp://");host();append(":554/novatek/sub RTSP/1.0\r\nCSeq: 2\r\nAccept: application/sdp\r\n\r\n");}
     sock=api.open(2,1,6);if(sock==none){finish(0,fault());return;}
-    U on=1;Address src=address(local,0),dst=address(target,which?554:80);
-    if(api.control(sock,(long)0x8004667e,&on)||api.bind(sock,src.b,16)){finish(0,fault());return;}
+    U on=1;Address src=address(local,0),dst=address(target,rtsp()?554:80);
+    if(api.control(sock,(long)0x8004667e,&on)||(local&&api.bind(sock,src.b,16))){finish(0,fault());return;}
     phase=1;
-    if(api.connect(sock,dst.b,16)==0)phase=2;
+    if(api.connect(sock,dst.b,16)==0)connected();
     else {U e=fault();if(e!=10035&&e!=10036&&e!=10037)finish(0,e);}
+}
+static void reset(){
+    memset(codes,0,sizeof codes);memset(errors,0,sizeof errors);memset(tcp,0,sizeof tcp);
+    xmlMatch=sdpMatch=chosenLocal=0;which=0;
+}
+static void begin(U ip,U bindIp,bool known){
+    limit=known?4:2;
+    reset();testedTarget=ip;
+    if(!init()){stop(5);return;}target=ip;local=bindIp;next();
 }
 static void start(U index){
     if(index>=count||active())return;
     Gateway selected=gateways[index];survey();
     bool still=false;for(U i=0;i<count;i++)if(gateways[i].ip==selected.ip&&gateways[i].local==selected.local)still=true;
-    codes[0]=codes[1]=errors[0]=errors[1]=0;
-    if(!still||!init()){stop(5);return;}target=selected.ip;local=selected.local;which=0;next();
+    if(!still){reset();testedTarget=selected.ip;stop(5);return;}
+    begin(selected.ip,selected.local,false);
+}
+static void startKnown(){
+    if(active())return;
+    // Explicit user-selected target from the dashcam's Wi-Fi settings. No adapter API required.
+    // OS selects the route. No changes to Wi-Fi, routing or firewall.
+    begin(mangoalIp,0,true);
 }
 static void tick(){
  if(!active())return;
- if(GetTickCount()-started>=4000){finish(0,10060);return;}
+ if(GetTickCount()-started>=4000){int code=currentCode();finish(code,code>0?0:10060);return;}
  if(phase==1){
     struct Set{U count,s[1];};Set good={1,{sock}},bad={1,{sock}};int tv[2]={0,0};
     int n=api.select(0,0,&good,&bad,tv);
     if(n<0){finish(0,fault());return;}if(!n)return;
-    int e=0,k=4;if(api.state(sock,0xffff,0x1007,&e,&k)||e||!good.count){finish(0,e?e:fault());return;}phase=2;
+    int e=0,k=4;if(api.state(sock,0xffff,0x1007,&e,&k)||e||!good.count){finish(0,e?e:fault());return;}connected();
  }
  if(phase==2){int n=api.send(sock,request+offset,length-offset,0);if(n>0){offset+=(U)n;if(offset==length)phase=3;}else if(!n||fault()!=10035){finish(0,n?fault():0);return;}}
  if(phase==3){
     int n=api.recv(sock,response+received,sizeof response-received,0);
-    if(n>0){received+=(U)n;int code=status(response,received,which!=0);if(code){finish(code,0);return;}if(received==sizeof response)finish(-1,0);}
-    else if(!n||fault()!=10035)finish(received?-1:0,n?fault():0);
+    if(n>0){
+        received+=(U)n;int code=currentCode();fingerprint();
+        if(code<0 || (code>0&&(which<2 || (xmlMatch&&which==2) || (sdpMatch&&which==3))) || received==sizeof response){finish(code?code:-1,0);return;}
+    } else if(!n||fault()!=10035){int code=currentCode();finish(code?code:received?-1:0,n?fault():0);}
  }
 }
 }

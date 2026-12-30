@@ -10,11 +10,19 @@ Item {
  property int gateway4: 0; property int gateway5: 0; property int gateway6: 0; property int gateway7: 0
  property int phase: 0; property int httpCode: 0; property int rtspCode: 0
  property int httpError: 0; property int rtspError: 0
+ property int versionCode: 0; property int versionError: 0
+ property int describeCode: 0; property int describeError: 0
+ property int xmlMatch: 0; property int sdpMatch: 0
+ property int localIp: 0; property int targetIp: 0; property int tcpMask: 0; property int step: 0
+ property int surveys: 0; property int nativeAck: 0; property int lastCommand: -1
+ property int blocked: 0; property int probeConnected: -1; property int taps: 0
+ property int sent: -1
+ function command(n) { taps++; sent=n; probe(n) }
  property bool busy: phase >= 1 && phase <= 3
  signal wantsFullScreen()
  signal probe(int what)
  function ip(n) { return ((n>>>24)&255)+"."+((n>>>16)&255)+"."+((n>>>8)&255)+"."+(n&255) }
- function result(code,error) { return code>0?"Response "+code: code<0?"Unexpected reply":error?"Socket error "+error:"No response yet" }
+ function result(code,error,bit) { return code>0?"Response "+code: code<0?"Unexpected reply":error?"Socket error "+error+((tcpMask&bit)?" (TCP connected)":""):(tcpMask&bit)?"TCP connected, no reply":"No response yet" }
  Rectangle {
    x: root.placeX; y: root.placeY; width: root.placeWidth; height: root.placeHeight
    color: "#101820"; clip: true
@@ -24,31 +32,40 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam"; font.pixelSize: 38; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.1"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect the car to the dashcam Wi-Fi in Sensus settings, then return here. Close the phone app first."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
+       Rectangle {
+         width: parent.width; height: 74; radius: 8; color: directTap.pressed?"#34795d":"#245143"; opacity: root.busy?0.5:1
+         Text { anchors.centerIn: parent; text: "Test Mangoal · 192.168.1.254"; font.pixelSize: 25; color: "white" }
+         MouseArea { id: directTap; anchors.fill: parent; enabled: !root.busy; onClicked: root.command(2) }
+       }
+       Text { width: parent.width; text: "Touch: "+root.taps+" · Native: "+root.nativeAck+" · Signal: "+(root.probeConnected===1?"OK":root.probeConnected===0?"FAILED":"unknown")+(root.blocked?" · command blocked":""); color: root.taps>root.nativeAck?"#e8bc78":"#a8c9dc"; font.pixelSize: 19; wrapMode: Text.WordWrap }
        Rectangle {
          width: parent.width; height: 68; radius: 8; color: "#254965"; opacity: root.busy?0.5:1
          Text { anchors.centerIn: parent; text: "Find local camera gateway"; font.pixelSize: 24; color: "white" }
-         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.probe(1) }
+         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(1) }
        }
-       Text { width: parent.width; text: root.adapterError===-1?"No network survey yet":root.adapterError!==0?"Adapter API error "+root.adapterError:root.gatewayCount===0?"No private gateway found. Check Wi-Fi.":"Select only the router IP shown for your dashcam."; font.pixelSize: 22; color: "#b1c8d8"; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: root.surveys===0?"No gateway survey yet":"Survey "+root.surveys+": "+(root.adapterError!==0?"Adapter API error "+root.adapterError:root.gatewayCount===0?"No private gateway found. Direct test still available.":root.gatewayCount+" gateway(s) found."); font.pixelSize: 22; color: "#b1c8d8"; wrapMode: Text.WordWrap }
        Repeater {
          model: root.gatewayCount
          Rectangle {
            width: panel.width; height: 62; radius: 8; color: "#254965"; opacity: root.busy?0.5:1
            Text { anchors.centerIn: parent; text: "Test "+root.ip([root.gateway0,root.gateway1,root.gateway2,root.gateway3,root.gateway4,root.gateway5,root.gateway6,root.gateway7][index]); color: "white"; font.pixelSize: 25 }
-           MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.probe(10+index) }
+           MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(10+index) }
          }
        }
        Rectangle { width: parent.width; height: 2; color: "#33444e" }
        Text { text: "Connection results"; color: "white"; font.pixelSize: 28; font.bold: true }
-       Text { width: parent.width; text: root.busy?"Testing (up to 8 seconds)…":root.phase===4?"Test finished":root.phase===5?"Gateway changed or socket API unavailable":root.phase===6?"Stopped":"Ready"; color: "#b1c8d8"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "HTTP (80): "+root.result(root.httpCode,root.httpError); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "RTSP (554): "+root.result(root.rtspCode,root.rtspError); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: root.busy?"Testing: "+(["HTTP","RTSP","Version API","Stream description"][root.step]||"Finishing")+"…":root.phase===4?"Test finished":root.phase===5?"Gateway changed or socket API unavailable":root.phase===6?"Stopped":"Ready"; color: "#b1c8d8"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "HTTP (80): "+root.result(root.httpCode,root.httpError,1); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "RTSP (554): "+root.result(root.rtspCode,root.rtspError,2); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Target: "+(root.targetIp?root.ip(root.targetIp):"—")+" · Local: "+(root.localIp?root.ip(root.localIp):"unknown"); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":""); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":""); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Rectangle {
           width: parent.width; height: 58; radius: 8; color: "#794332"; visible: root.busy
           Text { anchors.centerIn: parent; text: "Stop test"; font.pixelSize: 23; color: "white" }
-          MouseArea { anchors.fill: parent; onClicked: root.probe(0) }
+          MouseArea { anchors.fill: parent; onClicked: root.command(0) }
        }
        Text { width: parent.width; text: "Diagnostic build: no video, camera settings or recording controls. A protocol response is not proof of playback."; font.pixelSize: 20; color: "#a6b5c1"; wrapMode: Text.WordWrap }
      }

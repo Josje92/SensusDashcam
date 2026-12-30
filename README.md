@@ -2,11 +2,12 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.0-beta (diagnostic only)
+## Status: 0.1.1-beta (diagnostic only)
 
 - Manual connection through normal Sensus Wi-Fi settings.
 - Enumerates private IPv4 gateways and lets you choose the dashcam gateway.
 - Bounded HTTP GET / and RTSP OPTIONS requests, using the corresponding local adapter IP.
+- Direct Mangoal test at 192.168.1.254 (confirmed router address); does not require gateway enumeration. Read-only Novatek version API and RTSP DESCRIBE probe for /novatek/sub, based on a protocol hypothesis. Touch/native acknowledgement counters distinguish QML event failures from network failures. No credentials or SSID stored.
 - No video decoder, recording browser, Wi-Fi controls, firewall changes, telemetry, autostart, or DIM integration.
 - The camera protocol is not confirmed. The [Frogdash documentation](https://github.com/averyizatt/frogdash/blob/main/docs/dashcam.md) is a lead, not proof.
 
@@ -22,7 +23,7 @@ After a successful publish, in Homebrew > Repositories > Add repository enter:
 Josje92/SensusDashcam
 ```
 
-Install Sensus Dashcam. Park, close CarPlay/phone dashcam app, join the dashcam Wi-Fi using regular Sensus settings, open the app in full view, survey and tap the gateway matching the dashcam's router address. Screenshot the HTTP/RTSP results. Restore your original Wi-Fi settings afterwards.
+Install Sensus Dashcam. Park, close CarPlay/phone dashcam app, join the dashcam Wi-Fi using regular Sensus settings, open the app in full view, tap Test Mangoal, then screenshot all results, including the Touch/Native/Signal line. Gateway survey is optional. Restore your original Wi-Fi settings afterwards.
 
 ## Mac diagnostic
 

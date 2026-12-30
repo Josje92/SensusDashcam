@@ -83,7 +83,10 @@ public:
     void onFrame() {}
     void onFull() { if(sysui && last.state==TILE) ivi.full_screen(sysui); }
     void onProbe(int what) {
-        if(last.state!=FULL || !shown) return;
+        ++ack; lastCommand=what;
+        if(last.state!=FULL || !shown) { blocked=1;publish();return; }
+        blocked=0;
+        if(what==2 && !cam::active()) cam::startKnown();
         if(what==0) cam::stop(6);
         if(what==1 && !cam::active()) cam::survey();
         if(what>=10 && what<18 && !cam::active()) cam::start((unsigned)(what-10));
@@ -100,13 +103,20 @@ protected:
     }
 private:
     void publish() {
-        set("gatewayCount",cam::count); set("adapterError",cam::adapterError);
+        set("gatewayCount",cam::count); set("adapterError",cam::adapterError); set("surveys",cam::surveys);
+        set("nativeAck",ack);set("lastCommand",lastCommand);set("blocked",blocked);
         for(unsigned i=0;i<8;i++) {
             const char *names[]={"gateway0","gateway1","gateway2","gateway3","gateway4","gateway5","gateway6","gateway7"};
             set(names[i],(int)cam::gateways[i].ip);
         }
         set("phase",cam::phase);set("httpCode",cam::codes[0]);set("rtspCode",cam::codes[1]);
         set("httpError",cam::errors[0]);set("rtspError",cam::errors[1]);
+        set("versionCode",cam::codes[2]);set("versionError",cam::errors[2]);
+        set("describeCode",cam::codes[3]);set("describeError",cam::errors[3]);
+        set("xmlMatch",cam::xmlMatch);set("sdpMatch",cam::sdpMatch);
+        set("localIp",(int)cam::chosenLocal);set("targetIp",(int)cam::testedTarget);
+        set("tcpMask",cam::tcp[0]+2*cam::tcp[1]+4*cam::tcp[2]+8*cam::tcp[3]);
+        set("step",cam::which);
     }
     void set(const char *name,int v) { QObject *r=reinterpret_cast<QObject*>(view->rootObject()); if(r) r->setProperty(name,QVariant(v)); }
     void look() {
@@ -128,14 +138,14 @@ private:
         if(visible) { view->as<QWindow>()->show(); view->as<QWindow>()->requestActivate(); }
         else view->as<QWindow>()->hide();
     }
-    QQuickView *view; Layout last; bool shown; int described,settle; 
+    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; 
 };
 static void tile_metacall(QObject *o,QMetaObject::Call c,int id,void **a) {
     if(c!=QMetaObject::InvokeMetaMethod) return;
     TileShell *t=static_cast<TileShell*>(o);
     switch(id) { case 0:t->onWill();break;case 1:t->onDid();break;case 2:t->onFrame();break;case 3:t->onFull();break;case 4:t->onProbe(*(int*)a[1]);break;case 5:break; }
 }
-static void link(void *from, const char *signal, TileShell *to, const char *slot)
+static bool link(void *from, const char *signal, TileShell *to, const char *slot)
 {
   /* "2" and "1" are what Qt's SIGNAL and SLOT macros put in front */
   QMetaObject::Connection c = QObject::connect(reinterpret_cast<QObject *>(from), signal, to, slot, Qt::AutoConnection);
@@ -146,6 +156,7 @@ static void link(void *from, const char *signal, TileShell *to, const char *slot
     w[i] = 0;
     ihu_log(L"[host] NOT connected: %s", w);
   }
+  return c.d!=0;
 }
 
 static void on_qt_message(QtMsgType kind, const QMessageLogContext &, const QString &s) { ihu_log(L"[qt %d] %s", (int)kind, (const wchar_t *)s.utf16()); }
@@ -200,7 +211,8 @@ extern "C" int ihu_main(void) {
     if(!view->rootObject()) { wsprintfW(path,L"%sqml\\problem.qml",g_dir); view->setSource(QUrl::fromLocalFile(text(path))); }
     if(!view->rootObject()) return 1;
     link(view->rootObject(),"2wantsFullScreen()",shell,"1onFull()");
-    link(view->rootObject(),"2probe(int)",shell,"1onProbe(int)");
+    bool connected=link(view->rootObject(),"2probe(int)",shell,"1onProbe(int)");
+    reinterpret_cast<QObject*>(view->rootObject())->setProperty("probeConnected",QVariant((int)connected));
     shell->begin();
     return QGuiApplication::exec();
 }
