@@ -14,7 +14,7 @@ Only operate while parked. No hardware testing yet. Unofficial software can dama
 
 ## Build and publish
 
-Open [Actions](../../actions) and enable workflows if asked. Run **Build and publish Dashcam**. The build runs tests, cross-compiles for IHU 3.2 and validates a Homebrew store artifact. For a deliberate test release, run the workflow on main with **publish** checked; it commits the verified package and index to this repository. No personal token required; GitHub Actions must be allowed to write contents. The store is non-discoverable; anyone with the repository name can add it.
+Open [Actions](../../actions) and enable workflows if asked. Run **Build and publish Dashcam**. The build runs tests, cross-compiles for IHU 3.2 and validates a Homebrew store artifact. Successful builds on main automatically publish a new app version to this repository. Pull requests never publish. A manual run also publishes unless the publish checkbox is cleared. Increment Version and VersionName in app.conf for each update; older packages are preserved for rollback. No personal token required; GitHub Actions must be allowed to write contents. The store is non-discoverable; anyone with the repository name can add it.
 
 After a successful publish, in Homebrew > Repositories > Add repository enter:
 

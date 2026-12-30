@@ -2,15 +2,15 @@ name: Build and publish Dashcam
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'qml/**', 'tests/**', 'app.conf', 'build.py', 'requirements.txt', 'NOTICE.txt', 'repo-tool.py', '.github/workflows/build.yml']
+    paths: ['src/**', 'qml/**', 'tests/**', 'app.conf', 'build.py', 'requirements.txt', 'NOTICE.txt', 'tools/**', 'repo-tool.py', '.github/workflows/build.yml']
   pull_request:
-    paths: ['src/**', 'qml/**', 'tests/**', 'app.conf', 'build.py', 'requirements.txt', 'NOTICE.txt', 'repo-tool.py', '.github/workflows/build.yml']
+    paths: ['src/**', 'qml/**', 'tests/**', 'app.conf', 'build.py', 'requirements.txt', 'NOTICE.txt', 'tools/**', 'repo-tool.py', '.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
       publish:
         description: Publish tested beta to this repository for Homebrew
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -52,7 +52,7 @@ jobs:
           retention-days: 14
   publish:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'Josje92/SensusDashcam'
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && github.ref == 'refs/heads/main' && github.repository == 'Josje92/SensusDashcam'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -66,9 +66,8 @@ jobs:
           path: /tmp/dashcam-store
       - run: |
           python repo-tool.py check /tmp/dashcam-store
-          mkdir -p packages
-          cp /tmp/dashcam-store/packages/*.zip packages/
-          cp /tmp/dashcam-store/spappstore.json spappstore.json
+          python3 tools/publish.py /tmp/dashcam-store
+          # publish.py preserves older versions and skips unchanged version numbers.
           python repo-tool.py check .
           git add packages spappstore.json
           if git diff --cached --quiet; then exit 0; fi
