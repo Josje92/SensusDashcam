@@ -2,5 +2,20 @@
   "format": 1,
   "name": "Sensus Dashcam – experimental",
   "discoverable": false,
-  "apps": []
+  "apps": [
+    {
+      "id": "0x000000F7",
+      "name": "Sensus Dashcam",
+      "version": "0.1.0-beta",
+      "versionCode": 1,
+      "summary": "Parked-only manual HTTP and RTSP diagnostics. No playback yet.",
+      "author": "Josje92",
+      "url": "packages/0x000000F7-0.1.0-beta.zip",
+      "size": 40332,
+      "sha256": "64d2d2d37feb6cdb3dde6d48f5839dd288b05b8409f36ffa335e28e51efbf4f7",
+      "ihu": [
+        "3.2"
+      ]
+    }
+  ]
 }
