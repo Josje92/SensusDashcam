@@ -124,6 +124,7 @@ private:
         const char *s[]={"stage0","stage1","stage2","stage3"};
         for(unsigned i=0;i<4;i++){set(g[i],cam::grant[i]);set(d[i],cam::grantDetail[i]);set(s[i],cam::socketStage[i]);}
         set("releaseStatus",permit::releaseStatus);
+        set("codec",cam::videoCodec);set("setupCode",cam::setupCode);set("playCode",cam::playCode);set("rtpProof",cam::rtpProof);set("sessionError",cam::sessionError);set("streamStage",cam::streamStage);
     }
     void set(const char *name,int v) { QObject *r=reinterpret_cast<QObject*>(view->rootObject()); if(r) r->setProperty(name,QVariant(v)); }
     void look() {

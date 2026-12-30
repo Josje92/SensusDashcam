@@ -2,17 +2,18 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.2-beta (diagnostic only)
+## Status: 0.1.3-beta (diagnostic only)
 
 - Manual connection through normal Sensus Wi-Fi settings.
 - Enumerates private IPv4 gateways and lets you choose the dashcam gateway.
 - Bounded HTTP GET / and RTSP OPTIONS requests, using the corresponding local adapter IP.
 - Direct Mangoal test at 192.168.1.254 (confirmed router address); does not require gateway enumeration. Read-only Novatek version API and RTSP DESCRIBE probe for /novatek/sub, based on a protocol hypothesis. Touch/native acknowledgement counters distinguish QML event failures from network failures. No credentials or SSID stored.
 - Native Sensus QtVictoriaIF registration for HTTP and RTSP, using the normal framework (no firewall changes). Explicit refusals are reported; a direct-socket comparison is still available. Registration is released after each request or on close.
+- For the registered Mangoal test only: parse the video SDP, request interleaved RTP over TCP, send PLAY and check for a matching RTP video payload type. Release the session on completion; best-effort TEARDOWN. No recording commands.
 - No video decoder, recording browser, Wi-Fi controls, firewall changes, telemetry, autostart, or DIM integration.
-- The camera protocol is not confirmed. The [Frogdash documentation](https://github.com/averyizatt/frogdash/blob/main/docs/dashcam.md) is a lead, not proof.
+- On one Mangoal Model A in a Volvo V60, both the version endpoint and RTSP DESCRIBE returned 200 with matching XML and video SDP. This does not yet prove video transport. The [Frogdash documentation](https://github.com/averyizatt/frogdash/blob/main/docs/dashcam.md) is a lead, not proof.
 
-Only operate while parked. No hardware testing yet. Unofficial software can damage the head unit. Do not install on IHU 3.0 or 3.1.
+Only operate while parked. This build has not yet been tested on hardware. Unofficial software can damage the head unit. Do not install on IHU 3.0 or 3.1.
 
 ## Build and publish
 

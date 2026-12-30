@@ -1,5 +1,6 @@
 #include <cassert>
 #include "../src/protocol.h"
+#include "../src/rtsp_session.h"
 int main(){
     cam::U ip=0;
     assert(cam::parseIp("192.168.169.1",ip)&&ip==0xc0a8a901u&&cam::privateIp(ip));
@@ -16,4 +17,17 @@ int main(){
     assert(cam::contains("abc<Cmd>3012</Cmd>",18,"<Cmd>3012</Cmd>"));
     assert(!cam::contains("abc",3,"abc!"));
     assert(cam::contains("v=0\r\nm=video",12,"m=video"));
+    const char *sdp="v=0\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=control:trackID=0\r\nm=audio 0 RTP/AVP 97\r\na=control:trackID=1\r\n";
+    char track[200],session[80];int codec,pt;
+    assert(cam::videoTrack({sdp,cam::strLength(sdp)},track,sizeof track,codec,pt)&&codec==1&&pt==96&&cam::starts({track,cam::strLength(track)},"trackID=0"));
+    const char *bad="m=video 0 RTP/AVP 96\r\na=control:rtsp://other/track\r\n";
+    assert(!cam::videoTrack({bad,cam::strLength(bad)},track,sizeof track,codec,pt));
+    const char *msg="RTSP/1.0 200 OK\r\nContent-Length: 4\r\nSession: test1;timeout=60\r\n\r\nbody";
+    assert(cam::messageLength(msg,cam::strLength(msg)-1,4096)==0);
+    assert(cam::messageLength(msg,cam::strLength(msg),4096)==(int)cam::strLength(msg));
+    assert(cam::sessionId({msg,cam::strLength(msg)},session,sizeof session)&&cam::starts({session,cam::strLength(session)},"test1"));
+    const char packet[17]={0x24,0,0,13,(char)0x80,96,0,0,0,0,0,0,0,0,0,0,1};
+    assert(cam::interleavedPacket(packet,16,96)==0);
+    assert(cam::interleavedPacket(packet,17,96)==1);
+    assert(cam::interleavedPacket(packet,17,97)==17);
 }

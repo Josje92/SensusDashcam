@@ -2,6 +2,7 @@
 #pragma once
 #include "protocol.h"
 #include "permit.h"
+#include "rtsp_session.h"
 namespace cam {
 struct Gateway {U ip,local;};
 static Gateway gateways[8]; static U count,adapterError=~0u;
@@ -42,7 +43,10 @@ static HANDLE dll; static bool initialized;
 static int (*sockname)(U,void*,int*);
 static const U none=~0u;
 static U sock=none, target, local, which, started, offset, length, received;
-static char request[240], response[4096];
+static char request[640], response[8192];
+static int videoCodec, payloadType, setupCode, playCode, rtpProof, sessionError;
+static U streamStage;
+static char track[200], session[100], baseUri[200];
 static bool active(){return (phase>=1&&phase<=3)||phase==7;}
 static U fault(){return api.error?(U)api.error():0;}
 static bool init(){
@@ -76,6 +80,47 @@ static void finish(int code,int error){
     if(++which<limit)next();else stop(4);
 }
 static void openSocket();
+static void streamFinish(int why){sessionError=why;finish(codes[3],0);}
+static void startStreamRequest(U stage){
+    streamStage=stage;offset=length=received=0;started=GetTickCount();phase=2;
+    if(stage==1){append("SETUP ");if(starts({track,(U)strLength(track)},"rtsp://"))append(track);else if(track[0]=='/'){append("rtsp://");host();append(":554");append(track);}else{append(baseUri);if(baseUri[strLength(baseUri)-1]!='/')append("/");append(track);}
+        append(" RTSP/1.0\r\nCSeq: 3\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n\r\n");}
+    else {append("PLAY rtsp://");host();append(":554/novatek/sub RTSP/1.0\r\nCSeq: 4\r\nSession: ");append(session);append("\r\n\r\n");}
+}
+static void teardown(){
+    if(!session[0]||sock==none)return;
+    length=0;append("TEARDOWN rtsp://");host();append(":554/novatek/sub RTSP/1.0\r\nCSeq: 5\r\nSession: ");append(session);append("\r\n\r\n");api.send(sock,request,length,0);
+}
+static void inspectStream(){
+    if(streamStage<3){
+        int frame=messageLength(response,received,sizeof response);if(frame<0){streamFinish(1);return;}if(!frame)return;
+        int code=status(response,(U)frame,true);
+        Span data={response,(U)frame};
+        if(streamStage==0){
+            codes[3]=code;
+            if(code!=200){finish(code,0);return;}
+            if(!videoTrack(bodyOf(data),track,sizeof track,videoCodec,payloadType)){streamFinish(2);return;}
+            Span base=header(data,"Content-Base:");
+            if(!base.p)base=header(data,"Content-Location:");
+            if(base.p&&cameraUri(base)){if(!tokenCopy(base,baseUri,sizeof baseUri,true)){streamFinish(2);return;}}
+            else {const char *fallback="rtsp://192.168.1.254:554/novatek/sub";tokenCopy({fallback,(U)strLength(fallback)},baseUri,sizeof baseUri,true);}
+            startStreamRequest(1);return;
+        }
+        if(streamStage==1){
+            setupCode=code;Span transport=header(data,"Transport:");
+            if(code!=200||!sessionId(data,session,sizeof session)||!contains(transport.p,transport.n,"interleaved=0-1")){teardown();streamFinish(3);return;}
+            startStreamRequest(2);return;
+        }
+        playCode=code;if(code!=200){teardown();streamFinish(4);return;}
+        U remain=received-(U)frame;for(U i=0;i<remain;i++)response[i]=response[i+frame];received=remain;streamStage=3;started=GetTickCount();
+    }
+    while(received){
+        int n=interleavedPacket(response,received,payloadType);
+        if(n==1){rtpProof=1;teardown();streamFinish(0);return;}
+        if(n<0){teardown();streamFinish(5);return;}if(!n)return;
+        U remain=received-(U)n;for(U i=0;i<remain;i++)response[i]=response[i+n];received=remain;
+    }
+}
 static void advancePermit(int result){
     grant[which]=result;
     grantDetail[which]=result==-5?permit::connection:result==-6?permit::control:result==-7?permit::callbackStatus:0;
@@ -101,7 +146,7 @@ static void openSocket(){
 }
 static void reset(){
     memset(codes,0,sizeof codes);memset(errors,0,sizeof errors);memset(tcp,0,sizeof tcp);memset(grant,0,sizeof grant);memset(grantDetail,0,sizeof grantDetail);memset(socketStage,0,sizeof socketStage);
-    xmlMatch=sdpMatch=chosenLocal=0;which=0;
+    xmlMatch=sdpMatch=chosenLocal=0;which=0;streamStage=0;videoCodec=setupCode=playCode=rtpProof=sessionError=0;payloadType=-1;track[0]=session[0]=baseUri[0]=0;
 }
 static void begin(U ip,U bindIp,bool known,bool registered=false){
     usePermit=registered;
@@ -125,20 +170,21 @@ static void startKnown(bool registered){
 static void tick(){
  if(!active())return;
  if(phase==7){advancePermit(permit::poll());return;}
- if(GetTickCount()-started>=4000){int code=currentCode();finish(code,code>0?0:10060);return;}
+ if(GetTickCount()-started>=4000){if(which==3&&usePermit&&streamStage){teardown();streamFinish(6);return;}int code=currentCode();finish(code,code>0?0:10060);return;}
  if(phase==1){
     socketStage[which]=4;struct Set{U count,s[1];};Set good={1,{sock}},bad={1,{sock}};int tv[2]={0,0};
     int n=api.select(0,0,&good,&bad,tv);
     if(n<0){finish(0,fault());return;}if(!n)return;
     int e=0,k=4;if(api.state(sock,0xffff,0x1007,&e,&k)||e||!good.count){finish(0,e?e:fault());return;}connected();
  }
- if(phase==2){socketStage[which]=5;int n=api.send(sock,request+offset,length-offset,0);if(n>0){offset+=(U)n;if(offset==length)phase=3;}else if(!n||fault()!=10035){finish(0,n?fault():0);return;}}
+ if(phase==2){socketStage[which]=5;int n=api.send(sock,request+offset,length-offset,0);if(n>0){offset+=(U)n;if(offset==length)phase=3;}else if(!n||fault()!=10035){if(which==3&&usePermit&&streamStage){teardown();streamFinish(7);return;}finish(0,n?fault():0);return;}}
  if(phase==3){
     socketStage[which]=6;int n=api.recv(sock,response+received,sizeof response-received,0);
     if(n>0){
-        received+=(U)n;int code=currentCode();fingerprint();
+        received+=(U)n;int code=currentCode();if(!streamStage)fingerprint();
+        if(which==3&&usePermit){inspectStream();return;}
         if(code<0 || (code>0&&(which<2 || (xmlMatch&&which==2) || (sdpMatch&&which==3))) || received==sizeof response){finish(code?code:-1,0);return;}
-    } else if(!n||fault()!=10035){int code=currentCode();finish(code?code:received?-1:0,n?fault():0);}
+    } else if(!n||fault()!=10035){if(which==3&&usePermit&&streamStage){streamFinish(7);return;}int code=currentCode();finish(code?code:received?-1:0,n?fault():0);}
  }
 }
 }

@@ -22,6 +22,8 @@ Item {
  property int detail0: 0; property int detail1: 0; property int detail2: 0; property int detail3: 0
  property int stage0: 0; property int stage1: 0; property int stage2: 0; property int stage3: 0
  property int releaseStatus: 0
+ property int codec: 0; property int setupCode: 0; property int playCode: 0
+ property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
  function permission(g,d) {
    if(!registered) return "Raw socket"
    if(g===1) return "Granted"
@@ -51,11 +53,11 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.2"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.3"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect the car to the dashcam Wi-Fi in Sensus settings, then return here. Close the phone app first."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
        Rectangle {
          width: parent.width; height: 74; radius: 8; color: directTap.pressed?"#34795d":"#245143"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Test Mangoal via Sensus network API"; font.pixelSize: 25; color: "white" }
+         Text { anchors.centerIn: parent; text: "Test Mangoal live stream"; font.pixelSize: 25; color: "white" }
          MouseArea { id: directTap; anchors.fill: parent; enabled: !root.busy; onClicked: root.command(2) }
        }
        Rectangle {
@@ -86,12 +88,14 @@ Item {
        Text { width: parent.width; text: "Target: "+(root.targetIp?root.ip(root.targetIp):"—")+" · Local: "+(root.localIp?root.ip(root.localIp):"unknown"); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":"")+"\n"+root.permission(root.grant2,root.detail2)+" · "+root.stageLabel(root.stage2); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":"")+"\n"+root.permission(root.grant3,root.detail3)+" · "+root.stageLabel(root.stage3); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP: "+(root.setupCode||"—")+" · PLAY: "+(root.playCode||"—"); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: root.rtpProof?"RTP video packet received":root.sessionError?(["","Incomplete or oversized RTSP response","Unsupported or missing video track","TCP SETUP rejected or unsupported","PLAY rejected","Unexpected RTP framing","Session timed out","Connection closed or socket failure"][root.sessionError]||"Stream failed")+" (stage "+root.streamStage+")":root.busy&&root.streamStage?"Waiting for video transport…":"RTP video packet not confirmed"; font.pixelSize: 22; color: root.rtpProof?"#72d7a4":"#b1c8d8"; wrapMode: Text.WordWrap }
        Rectangle {
           width: parent.width; height: 58; radius: 8; color: "#794332"; visible: root.busy
           Text { anchors.centerIn: parent; text: "Stop test"; font.pixelSize: 23; color: "white" }
           MouseArea { anchors.fill: parent; onClicked: root.command(0) }
        }
-       Text { width: parent.width; text: "Diagnostic build: no video, camera settings or recording controls. A protocol response is not proof of playback."; font.pixelSize: 20; color: "#a6b5c1"; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Diagnostic build: no video, camera settings or recording controls. RTP test does not decode or display video."; font.pixelSize: 20; color: "#a6b5c1"; wrapMode: Text.WordWrap }
      }
    }
  }
