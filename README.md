@@ -2,13 +2,13 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.4-beta (experimental playback)
+## Status: 0.1.5-beta (experimental playback)
 
 - Manual connection through normal Sensus Wi-Fi settings.
 - Enumerates private IPv4 gateways and lets you choose the dashcam gateway.
 - Bounded HTTP GET / and RTSP OPTIONS requests, using the corresponding local adapter IP.
 - Direct Mangoal test at 192.168.1.254 (confirmed router address); does not require gateway enumeration. Read-only Novatek version API and RTSP DESCRIBE probe for /novatek/sub, based on a protocol hypothesis. Touch/native acknowledgement counters distinguish QML event failures from network failures. No credentials or SSID stored.
-- Native Sensus QtVictoriaIF registration for HTTP and RTSP, using the normal framework (no firewall changes). Explicit refusals are reported; a direct-socket comparison is still available. Registration is released after each request or on close.
+- Native Sensus QtVictoriaIF registration for HTTP and RTSP, using the normal framework (no firewall changes). Explicit refusals are reported; a direct-socket comparison is still available. Same-transport requests are grouped under one registration; on a 10013/10060 before any response from the version, recording or stream endpoints, retry up to twice with growing delay. Explicit refusals stop that transport group, including late callbacks. Registration is released when changing protocol or on close. Combined diagnostics include the recording list and may take up to two minutes.
 - For the registered Mangoal test only: parse the video SDP, request interleaved RTP over TCP, send PLAY and check for a matching RTP video payload type. Release the session on completion; best-effort TEARDOWN. No recording commands.
 - Optional, isolated Qt Multimedia player test for the live RTSP URL and direct HTTP recording URLs. The installed Qt backend and codec support are unverified. If the optional module is missing, the native diagnostic page stays available. This is not the Plex FFmpeg decoder.
 - Recordings: read-only GET command 3015, bounded 64 KiB response, at most 24 validated MP4/MOV/AVI paths. Some firmware only lists files in playback mode; the app does not change mode or stop recording.

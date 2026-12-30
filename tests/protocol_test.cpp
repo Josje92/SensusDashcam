@@ -2,6 +2,7 @@
 #include "../src/protocol.h"
 #include "../src/rtsp_session.h"
 #include "../src/recordings.h"
+#include "../src/retry.h"
 int main(){
     cam::U ip=0;
     assert(cam::parseIp("192.168.169.1",ip)&&ip==0xc0a8a901u&&cam::privateIp(ip));
@@ -36,4 +37,11 @@ int main(){
     assert(cam::parseRecordings({files,cam::strLength(files)},rec,3)==2);
     assert(cam::starts({rec[0].path,cam::strLength(rec[0].path)},"/DCIM/VIDEO_001.MP4"));
     assert(cam::starts({rec[1].name,cam::strLength(rec[1].name)},"SAFE.MOV"));
+    assert(cam::retrySocket(true,1,1,0,0,false,10013));
+    assert(cam::retrySocket(true,2,2,0,0,false,10060));
+    assert(!cam::retrySocket(true,-7,1,0,0,false,10013));
+    assert(!cam::retrySocket(true,1,3,0,0,false,10060));
+    assert(!cam::retrySocket(true,1,1,200,0,false,10060));
+    assert(!cam::retrySocket(true,1,1,0,8,false,10060));
+    assert(!cam::retrySocket(true,1,1,0,0,true,10060));
 }

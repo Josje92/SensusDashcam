@@ -22,6 +22,11 @@ Item {
  property int detail0: 0; property int detail1: 0; property int detail2: 0; property int detail3: 0
  property int stage0: 0; property int stage1: 0; property int stage2: 0; property int stage3: 0
  property int releaseStatus: 0
+ property int registrationCount: 0
+ property int attempts0: 0; property int attempts1: 0; property int attempts2: 0; property int attempts3: 0; property int attempts4: 0
+ property int first0: 0; property int first1: 0; property int first2: 0; property int first3: 0; property int first4: 0
+ property int fileGrantDetail: 0
+ function attemptsLabel(n,e) { return " · "+n+" attempt(s)"+(e?" · first error "+e:"") }
  property int vehicleRegistered: 0; property int vehicleLevel: -1; property int vehicleRestricted: -1; property int vehicleAllowed: -1
  property int playerPhase: 0; property int playerResult: 0; property int playerGrant: 0
  property string mediaUrl: ""; property string lastPlayerStatus: ""; property string playerBackend: "Not tested"
@@ -70,7 +75,7 @@ Item {
  }
  function stageLabel(n) { return ["—","socket","ioctl/bind","connect","select/SO_ERROR","send","recv"][n]||"?" }
  function command(n) { taps++; sent=n; probe(n) }
- property bool busy: (phase >= 1 && phase <= 3) || phase===7 || phase===8 || playerPhase!==0
+ property bool busy: (phase >= 1 && phase <= 3) || phase===7 || phase===8 || phase===9 || playerPhase!==0
  signal wantsFullScreen()
  signal probe(int what)
  function ip(n) { return ((n>>>24)&255)+"."+((n>>>16)&255)+"."+((n>>>8)&255)+"."+(n&255) }
@@ -84,8 +89,8 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.4"; font.pixelSize: 34; font.bold: true; color: "white" }
-       Text { width: parent.width; text: "Parked only • Connect the car to the dashcam Wi-Fi in Sensus settings, then return here. Close the phone app first."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
+       Text { text: "Dashcam · 0.1.5"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
        Rectangle {
          width: parent.width; height: 65; radius: 8; color: "#245143"; opacity: root.busy?0.5:1
          Text { anchors.centerIn: parent; text: "Live View · experimental"; font.pixelSize: 25; color: "white" }
@@ -129,7 +134,7 @@ Item {
        }
        Rectangle {
          width: parent.width; height: 74; radius: 8; color: directTap.pressed?"#34795d":"#245143"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Diagnostics · Mangoal network and RTP"; font.pixelSize: 25; color: "white" }
+         Text { anchors.centerIn: parent; text: "Diagnostics · network, files and RTP"; font.pixelSize: 25; color: "white" }
          MouseArea { id: directTap; anchors.fill: parent; enabled: !root.busy; onClicked: root.command(2) }
        }
        Rectangle {
@@ -154,12 +159,13 @@ Item {
        }
        Rectangle { width: parent.width; height: 2; color: "#33444e" }
        Text { text: "Connection results"; color: "white"; font.pixelSize: 28; font.bold: true }
-       Text { width: parent.width; text: root.busy?(root.phase===7?"Registering: ":"Testing: ")+(["HTTP","RTSP","Version API","Stream description","Recording list"][root.step]||"Finishing")+"…":root.phase===4?"Test finished":root.phase===5?"Gateway changed or socket API unavailable":root.phase===6?"Stopped":"Ready"; color: "#b1c8d8"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "HTTP (80): "+root.result(root.httpCode,root.httpError,1)+"\n"+root.permission(root.grant0,root.detail0)+" · "+root.stageLabel(root.stage0); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "RTSP (554): "+root.result(root.rtspCode,root.rtspError,2)+"\n"+root.permission(root.grant1,root.detail1)+" · "+root.stageLabel(root.stage1); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "Target: "+(root.targetIp?root.ip(root.targetIp):"—")+" · Local: "+(root.localIp?root.ip(root.localIp):"unknown"); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":"")+"\n"+root.permission(root.grant2,root.detail2)+" · "+root.stageLabel(root.stage2); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":"")+"\n"+root.permission(root.grant3,root.detail3)+" · "+root.stageLabel(root.stage3); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: root.busy?(root.phase===7?"Registering: ":root.phase===9?"Waiting for route: ":root.phase===8?"Retrying: ":"Testing: ")+(["HTTP","RTSP","Version API","Stream description","Recording list"][root.step]||"Finishing")+"…":root.phase===4?"Test finished":root.phase===5?"Gateway changed or socket API unavailable":root.phase===6?"Stopped":"Ready"; color: "#b1c8d8"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "HTTP (80): "+root.result(root.httpCode,root.httpError,1)+"\n"+root.permission(root.grant0,root.detail0)+" · "+root.stageLabel(root.stage0)+root.attemptsLabel(root.attempts0,root.first0); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "RTSP (554): "+root.result(root.rtspCode,root.rtspError,2)+"\n"+root.permission(root.grant1,root.detail1)+" · "+root.stageLabel(root.stage1)+root.attemptsLabel(root.attempts1,root.first1); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Target: "+(root.targetIp?root.ip(root.targetIp):"—")+" · Local: "+(root.localIp?root.ip(root.localIp):"unknown")+" · Registrations "+root.registrationCount; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":"")+"\n"+root.permission(root.grant2,root.detail2)+" · "+root.stageLabel(root.stage2)+root.attemptsLabel(root.attempts2,root.first2); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":"")+"\n"+root.permission(root.grant3,root.detail3)+" · "+root.stageLabel(root.stage3)+root.attemptsLabel(root.attempts3,root.first3); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Recording list: "+root.result(root.fileCode,root.fileError,16)+" · "+root.permission(root.fileGrant,root.fileGrantDetail)+root.attemptsLabel(root.attempts4,root.first4)+" · files "+root.recordCount; color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP: "+(root.setupCode||"—")+" · PLAY: "+(root.playCode||"—"); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Text { width: parent.width; text: root.rtpProof?"RTP video packet received":root.sessionError?(["","Incomplete or oversized RTSP response","Unsupported or missing video track","TCP SETUP rejected or unsupported","PLAY rejected","Unexpected RTP framing","Session timed out","Connection closed or socket failure"][root.sessionError]||"Stream failed")+" (stage "+root.streamStage+")":root.busy&&root.streamStage?"Waiting for video transport…":"RTP video packet not confirmed"; font.pixelSize: 22; color: root.rtpProof?"#72d7a4":"#b1c8d8"; wrapMode: Text.WordWrap }
        Rectangle {

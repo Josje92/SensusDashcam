@@ -4,13 +4,15 @@
 #include "permit.h"
 #include "rtsp_session.h"
 #include "recordings.h"
+#include "retry.h"
 namespace cam {
 struct Gateway {U ip,local;};
 static Gateway gateways[8]; static U count,adapterError=~0u;
 static U surveys;
 static const U mangoalIp=0xc0a801feu;
 static int codes[5],errors[5]; static U phase, xmlMatch, sdpMatch, chosenLocal, testedTarget;
-static U tcp[5]; static U limit=2;
+static U tcp[5],attempts[5],plan[5],cursor,limit=2,registrations; static int firstError[5];
+static int groupGrant; static bool groupRtsp;
 static bool usePermit;
 static int grant[5],grantDetail[5],socketStage[5];
 static void survey() {
@@ -45,11 +47,11 @@ static int (*sockname)(U,void*,int*);
 static const U none=~0u;
 static U sock=none, target, local, which, started, offset, length, received;
 static char request[640], response[8192];
-static char fileResponse[65536];static Recording records[maxRecords];static U recordCount,fileState,fileRetry;static int fileStatus=-999;
+static char fileResponse[65536];static Recording records[maxRecords];static U recordCount,fileState;static int fileStatus=-999;
 static int videoCodec, payloadType, setupCode, playCode, rtpProof, sessionError;
 static U streamStage;
 static char track[200], session[100], baseUri[200];
-static bool active(){return (phase>=1&&phase<=3)||phase==7||phase==8;}
+static bool active(){return (phase>=1&&phase<=3)||phase==7||phase==8||phase==9;}
 static U fault(){return api.error?(U)api.error():0;}
 static bool init(){
  if(!dll)dll=LoadLibraryW(L"ws2.dll");if(!dll)return false;
@@ -78,10 +80,19 @@ static void fingerprint(){
     if(which==3 && contains(response,received,"m=video") && contains(response,received,"v=0"))sdpMatch=1;
 }
 static void finish(int code,int error){
-    if(which==4&&error==10013&&fileRetry==0){++fileRetry;closeSocket();started=GetTickCount();phase=8;return;}
+    if(error && !firstError[which])firstError[which]=error;
+    codes[which]=code;errors[which]=error;
+    // Retry only before a valid response / RTSP session and only while a registration is not refused.
+    if(which>=2&&retrySocket(usePermit,groupGrant,attempts[which],code,received,which==3&&streamStage,error)){
+        closeSocket();started=GetTickCount();phase=8;if(which==4)fileState=0;return;
+    }
     if(which==4 && !fileState)fileState=4;
-    codes[which]=code;errors[which]=error;closeSocket();permit::release();
-    if(++which<limit)next();else stop(4);
+    closeSocket();
+    bool wasRtsp=rtsp();
+    if(++cursor>=limit){stop(4);return;}
+    which=plan[cursor];received=0;
+    if(rtsp()!=wasRtsp){permit::release();groupGrant=0;}
+    next();
 }
 static void openSocket();
 static void streamFinish(int why){sessionError=why;finish(codes[3],0);}
@@ -126,18 +137,25 @@ static void inspectStream(){
     }
 }
 static void advancePermit(int result){
-    grant[which]=result;
+    groupGrant=result;grant[which]=result;
     grantDetail[which]=result==-5?permit::connection:result==-6?permit::control:result==-7?permit::callbackStatus:0;
     if(result==3){phase=7;return;}
     if(result<0){finish(0,0);return;}
-    openSocket();
+    started=GetTickCount();phase=9; // grace period for the normal route to settle
 }
 static void next(){
-    if(usePermit){advancePermit(permit::start(rtsp()));return;}
+    received=0;
+    if(usePermit){
+        if(!groupGrant){groupRtsp=rtsp();++registrations;advancePermit(permit::start(groupRtsp));return;}
+        if(groupGrant<0){advancePermit(groupGrant);return;}
+        int result=permit::poll();groupGrant=result;grant[which]=result;
+        if(result<0){advancePermit(result);return;}
+        openSocket();return;
+    }
     openSocket();
 }
 static void openSocket(){
-    started=GetTickCount();offset=length=received=0;
+    ++attempts[which];started=GetTickCount();offset=length=received=0;
     if(which==0||which==2||which==4){append(which==0?"GET / HTTP/1.0\r\nHost: ":which==4?"GET /?custom=1&cmd=3015 HTTP/1.0\r\nHost: ":"GET /?custom=1&cmd=3012 HTTP/1.0\r\nHost: ");host();append("\r\nConnection: close\r\n\r\n");}
     else if(which==1){append("OPTIONS rtsp://");host();append(":554/ RTSP/1.0\r\nCSeq: 1\r\n\r\n");}
     else {append("DESCRIBE rtsp://");host();append(":554/novatek/sub RTSP/1.0\r\nCSeq: 2\r\nAccept: application/sdp\r\n\r\n");}
@@ -150,12 +168,17 @@ static void openSocket(){
 }
 static void reset(){
     memset(codes,0,sizeof codes);memset(errors,0,sizeof errors);memset(tcp,0,sizeof tcp);memset(grant,0,sizeof grant);memset(grantDetail,0,sizeof grantDetail);memset(socketStage,0,sizeof socketStage);
+    memset(attempts,0,sizeof attempts);memset(firstError,0,sizeof firstError);groupGrant=0;registrations=cursor=0;
     xmlMatch=sdpMatch=chosenLocal=0;which=0;streamStage=0;videoCodec=setupCode=playCode=rtpProof=sessionError=0;payloadType=-1;track[0]=session[0]=baseUri[0]=0;
 }
 static void begin(U ip,U bindIp,bool known,bool registered=false){
     usePermit=registered;
-    limit=known?4:2;
     reset();testedTarget=ip;
+    // Group same-transport requests under one registration. Put the useful camera queries first.
+    if(known&&registered){limit=5;plan[0]=2;plan[1]=4;plan[2]=0;plan[3]=3;plan[4]=1;recordCount=fileState=0;fileStatus=-999;}
+    else if(known){limit=4;plan[0]=0;plan[1]=1;plan[2]=2;plan[3]=3;}
+    else {limit=2;plan[0]=0;plan[1]=1;}
+    which=plan[0];
     if(!init()){stop(5);return;}target=ip;local=bindIp;next();
 }
 static void start(U index){
@@ -173,8 +196,7 @@ static void startKnown(bool registered){
 }
 static void startFiles(){
  if(active())return;
- usePermit=true;limit=5;which=4;recordCount=fileState=fileRetry=0;fileStatus=-999;
- codes[4]=errors[4]=grant[4]=grantDetail[4]=socketStage[4]=0;tcp[4]=0;
+ usePermit=true;reset();limit=2;plan[0]=2;plan[1]=4;which=2;recordCount=fileState=0;fileStatus=-999;
  testedTarget=target=mangoalIp;local=0;
  if(!init()){fileState=4;stop(5);return;}next();
 }
@@ -189,8 +211,13 @@ static void finishFiles(int error,bool complete){
 static void tick(){
  if(!active())return;
  if(phase==7){advancePermit(permit::poll());return;}
- if(phase==8){if(GetTickCount()-started>=1500)openSocket();return;}
- if(GetTickCount()-started>=(which==4?12000u:4000u)){if(which==4){finishFiles(10060,false);return;}if(which==3&&usePermit&&streamStage){teardown();streamFinish(6);return;}int code=currentCode();finish(code,code>0?0:10060);return;}
+ if(usePermit&&groupGrant>0){
+    int result=permit::poll();groupGrant=result;grant[which]=result;
+    if(result<0){advancePermit(result);return;}
+ }
+ if(phase==9){if(GetTickCount()-started>=1500)openSocket();return;}
+ if(phase==8){if(GetTickCount()-started>=1500*attempts[which])openSocket();return;}
+ if(GetTickCount()-started>=(which==4?12000u:6500u)){if(which==4){finishFiles(10060,false);return;}if(which==3&&usePermit&&streamStage){teardown();streamFinish(6);return;}int code=currentCode();finish(code,code>0?0:10060);return;}
  if(phase==1){
     socketStage[which]=4;struct Set{U count,s[1];};Set good={1,{sock}},bad={1,{sock}};int tv[2]={0,0};
     int n=api.select(0,0,&good,&bad,tv);
@@ -203,7 +230,7 @@ static void tick(){
     if(n>0){
         received+=(U)n;int code=currentCode();
         if(which==4){Span data={fileResponse,received};Span body=bodyOf(data);Span len=header(data,"Content-Length:");int total=len.p?number(len):-1;if(code<0||(code>0&&code!=200)){finishFiles(0,true);return;}if(body.p&&total>=0&&body.n>=(U)total){finishFiles(0,true);return;}if(received==cap){finishFiles(0,false);return;}return;}
-        if(!streamStage)fingerprint();
+        if(which!=3||!streamStage)fingerprint();
         if(which==3&&usePermit){inspectStream();return;}
         if(code<0 || (code>0&&(which<2 || (xmlMatch&&which==2) || (sdpMatch&&which==3))) || received==sizeof response){finish(code?code:-1,0);return;}
     } else if(!n||fault()!=10035){if(which==4){finishFiles(n?fault():0,!n);return;}if(which==3&&usePermit&&streamStage){streamFinish(7);return;}int code=currentCode();finish(code?code:received?-1:0,n?fault():0);}

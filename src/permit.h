@@ -7,11 +7,13 @@ struct Str { const char *p; unsigned n; };
 struct Callback { void *const *vtable; volatile int got,status; };
 static void unused(Callback*){}
 static void answer(Callback *c,int status,const void*,unsigned){
-    if(__atomic_load_n(&c->got,__ATOMIC_ACQUIRE))return;
-    c->status=status;__atomic_store_n(&c->got,1,__ATOMIC_RELEASE);
+    // Keep a refusal latched until the registration is released; a later grant cannot hide it.
+    if(__atomic_load_n(&c->got,__ATOMIC_ACQUIRE)&&__atomic_load_n(&c->status,__ATOMIC_ACQUIRE)!=0)return;
+    __atomic_store_n(&c->status,status,__ATOMIC_RELEASE);__atomic_store_n(&c->got,1,__ATOMIC_RELEASE);
 }
 static void *const table[4]={(void*)unused,(void*)unused,(void*)answer,(void*)unused};
-static Callback cb={table,0,0};
+// Keep separate callback storage so late replies from a recently released registration cannot poison a new one.
+static Callback callbacks[16];static Callback *cb;static unsigned serial;
 static struct {
     void *(*instance)();
     int (*on)(void*,void*,unsigned short);
@@ -28,7 +30,7 @@ static void release(){
         if(held)api.control(core,1);
         releaseStatus=api.off(core)&255;
     }
-    core=0;held=false;
+    core=0;held=false;cb=0;
 }
 static bool load(){
     if(!dll)dll=LoadLibraryW(L"QtVictoriaIF.dll");
@@ -46,8 +48,8 @@ static int start(bool rtsp){
     release(); connection=control=callbackStatus=releaseStatus=-999;
     if(!load())return stage=-2;
     core=api.instance();if(!core)return stage=-3;
-    __atomic_store_n(&cb.got,0,__ATOMIC_RELEASE);
-    if(!(api.on(core,&cb,100)&255)){core=0;return stage=-4;}
+    cb=&callbacks[serial++%16];cb->vtable=table;__atomic_store_n(&cb->status,0,__ATOMIC_RELEASE);__atomic_store_n(&cb->got,0,__ATOMIC_RELEASE);
+    if(!(api.on(core,cb,100)&255)){core=0;cb=0;return stage=-4;}
     // Register the exact destination; URLs are static and remain valid until release.
     static const char http[]="http://192.168.1.254:80/";
     static const char stream[]="rtsp://192.168.1.254:554/";
@@ -60,13 +62,13 @@ static int start(bool rtsp){
     since=GetTickCount();return stage=3;
 }
 static int poll(){
-    if(stage!=3)return stage;
-    if(__atomic_load_n(&cb.got,__ATOMIC_ACQUIRE)){
-        callbackStatus=cb.status;
+    if(stage<1||!held||!cb)return stage;
+    if(__atomic_load_n(&cb->got,__ATOMIC_ACQUIRE)){
+        callbackStatus=__atomic_load_n(&cb->status,__ATOMIC_ACQUIRE);
         if(callbackStatus==0)return stage=1;
         release();return stage=-7;
     }
-    if(GetTickCount()-since>=2000)return stage=2;
+    if(GetTickCount()-since>=3500)return stage=2;
     return stage=3;
 }
 }

@@ -130,7 +130,7 @@ private:
         if(GetTickCount()-playSince>=(playPhase==2?15000u:20000u)){stopPlayer(4);return;}
         if(v!=1)return;
         if(!playGrant)playGrant=permit::start(playerIndex<0);
-        else if(playGrant==3)playGrant=permit::poll();
+        else if(playGrant>0)playGrant=permit::poll();
         if(playGrant<0){stopPlayer(6);return;}
         if(playPhase==1&&(playGrant==1||playGrant==2)){playPhase=2;playSince=GetTickCount();}
     }
@@ -147,14 +147,18 @@ private:
         set("describeCode",cam::codes[3]);set("describeError",cam::errors[3]);
         set("xmlMatch",cam::xmlMatch);set("sdpMatch",cam::sdpMatch);
         set("localIp",(int)cam::chosenLocal);set("targetIp",(int)cam::testedTarget);
-        set("tcpMask",cam::tcp[0]+2*cam::tcp[1]+4*cam::tcp[2]+8*cam::tcp[3]);
+        set("tcpMask",cam::tcp[0]+2*cam::tcp[1]+4*cam::tcp[2]+8*cam::tcp[3]+16*cam::tcp[4]);
         set("step",cam::which);
         set("registered",cam::usePermit);
         const char *g[]={"grant0","grant1","grant2","grant3"};
         const char *d[]={"detail0","detail1","detail2","detail3"};
         const char *s[]={"stage0","stage1","stage2","stage3"};
         for(unsigned i=0;i<4;i++){set(g[i],cam::grant[i]);set(d[i],cam::grantDetail[i]);set(s[i],cam::socketStage[i]);}
-        set("releaseStatus",permit::releaseStatus);
+        set("releaseStatus",permit::releaseStatus);set("registrationCount",cam::registrations);
+        const char *att[]={"attempts0","attempts1","attempts2","attempts3","attempts4"};
+        const char *first[]={"first0","first1","first2","first3","first4"};
+        for(unsigned i=0;i<5;i++){set(att[i],cam::attempts[i]);set(first[i],cam::firstError[i]);}
+        set("fileGrantDetail",cam::grantDetail[4]);
         set("vehicleRegistered",vehicle::registered);set("vehicleLevel",vehicle::level);set("vehicleRestricted",vehicle::restricted);set("vehicleAllowed",vehicle::state());
         set("playerPhase",playPhase);set("playerResult",playResult);set("playerGrant",playGrant);
         set("fileCode",cam::codes[4]);set("fileError",cam::errors[4]);set("fileState",cam::fileState);set("fileStatus",cam::fileStatus);set("fileGrant",cam::grant[4]);
