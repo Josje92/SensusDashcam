@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.9-beta",
-      "versionCode": 10,
-      "summary": "Temporary destination-scoped WFP camera connectivity diagnostics.",
+      "version": "0.1.10-beta",
+      "versionCode": 11,
+      "summary": "Destination-only WFP diagnostics with GUID readback.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.9-beta.zip",
-      "size": 61901,
-      "sha256": "001e71d4efcf6c2edf082cee9a3e3194e73c4379295fbe461b6cfc9adeb29d8f",
+      "url": "packages/0x000000F7-0.1.10-beta.zip",
+      "size": 62506,
+      "sha256": "c09e482a066e853d6a41f2f67023c713844749fc7d74fd4294ff085ce5a60fc7",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.9-beta",
+          "versionCode": 10,
+          "url": "packages/0x000000F7-0.1.9-beta.zip",
+          "size": 61901,
+          "sha256": "001e71d4efcf6c2edf082cee9a3e3194e73c4379295fbe461b6cfc9adeb29d8f",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.8-beta",
           "versionCode": 9,
