@@ -2,7 +2,9 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.15-beta (experimental playback)
+## Status: 0.1.16-beta (experimental playback)
+
+- Native playback: direct scoped TCP RTSP with interleaved RTP H.264 (single NAL, STAP-A, FU-A), or direct HTTP MPEG-TS with PAT/PMT and H.264 PES extraction. The Renesas OpenMAX decoder is used by a single bounded native worker. Native decoded frames are converted to a small in-memory BMP preview (up to 320×240, 4 fps); Qt image data URL support on IHU 3.2 is not yet verified. No frames are written to disk, and no Qt Multimedia transport is used. H.265, 4K, interlaced and non-8-bit/non-4:2:0 material are not supported in this initial decoder build; the safe maximum is 1920×1088 coded dimensions. Playback remains limited to the 15-second parked test. A small app-local startup marker prevents automatic decoder retry after an interrupted startup. Decoder hardware is shared; no automatic retry or fallback is attempted. HTTP redirects and chunked responses are not followed. TS parsing is deliberately bounded and supports ordinary 188-byte packets with in-packet PAT/PMT and PES headers. Recording playback timing/audio are not implemented yet.
 
 - Temporary parked-only playback test: if the vehicle listener has never delivered any driving-status or disconnect event, the user must confirm the car is parked for each individual test. No persistent permission; known restriction, loss of a subsequently received valid signal, leaving the view, stop, or the 15-second deadline blocks/stops picture. This is a manual stationary confirmation, not a sensor measurement. Qt playback itself remains experimental and the silent tests have reported backend errors.
 

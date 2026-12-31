@@ -47,6 +47,10 @@ Item {
  property int vehicleRegistered: 0; property int vehicleLevel: -1; property int vehicleRestricted: -1; property int vehicleAllowed: -1
  property int vehicleEvents: 0; property int vehicleAge: -1; property int vehicleAttempts: 0
  property int vehicleOther: 0; property int vehicleGone: 0; property int vehicleSlot: -1; property int vehicleWorker: 0
+ property int nativeBusy: 0; property int nativeStage: 0; property int nativeError: 0; property int nativeBytes: 0; property int nativePackets: 0; property int nativeDrops: 0; property int nativeCodec: 0; property int nativeUnits: 0; property int nativeHttp: 0; property int nativeRtsp: 0; property int nativeSetup: 0; property int nativePlay: 0
+ property int decoderStage: 0; property int decoderError: 0; property int decoderFrames: 0; property int decoderFed: 0; property int decoderWidth: 0; property int decoderHeight: 0
+ property string nativeFrame: ""
+ function nativeStatus() { return "Native "+(nativeHttp?"HTTP "+nativeHttp:"RTSP "+(nativeRtsp||"—")+" / SETUP "+(nativeSetup||"—")+" / PLAY "+(nativePlay||"—"))+" · "+Math.floor(nativeBytes/1024)+" KiB · packets "+nativePackets+"\n"+"H.264 units "+nativeUnits+" · decoder "+decoderStage+" · fed "+decoderFed+" · frames "+decoderFrames+(decoderWidth?" · "+decoderWidth+"×"+decoderHeight:"")+(nativeError?"\nNetwork error 0x"+(nativeError>>>0).toString(16):"")+(decoderError?"\nDecoder error 0x"+(decoderError>>>0).toString(16)+((decoderError>>>0)===0xeeee0014?" (resolution unsupported)":""):"") }
  property int playerTest: 0; property int playerManual: 0; property int pictureAllowed: 0
  property int pendingPlayback: -1
  onFullChanged: if(full!==1) pendingPlayback=-1
@@ -85,7 +89,7 @@ Item {
  property string record22: ""
  property string record23: ""
  function recordName(i) { return root["record"+(i<10?"0":"")+i] }
- function playerMessage() { return ["", "Stopped", "", "Video stopped: vehicle permission lost or app hidden.", "Playback test ended (15 s).", "Qt Multimedia module unavailable.", "Temporary camera access failed.", "No recent parked vehicle signal received."][playerResult]||"" }
+ function playerMessage() { return ["", "Stopped", "", "Video stopped: vehicle permission lost or app hidden.", "Playback test ended (15 s).", "Qt Multimedia module unavailable.", "Temporary camera access failed.", "No recent parked vehicle signal received.", "Native media test finished."][playerResult]||"" }
  onPlayerPhaseChanged: if(playerPhase===1) { lastPlayerStatus=""; playerBackend="Loading Qt Multimedia" }
  property int codec: 0; property int setupCode: 0; property int playCode: 0
  property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
@@ -107,7 +111,7 @@ Item {
  function stageLabel(n) { return ["—","socket","ioctl/bind","connect","select/SO_ERROR","send","recv"][n]||"?" }
  function command(n) { taps++; sent=n; probe(n) }
  property bool networkBusy: (phase >= 1 && phase <= 3) || phase===7 || phase===8 || phase===9
- property bool busy: networkBusy || playerPhase!==0
+ property bool busy: networkBusy || playerPhase!==0 || nativeBusy===1
  function recordTitle(i) { var n=recordName(i); return /^[0-9]{14}/.test(n) ? n.slice(6,8)+"-"+n.slice(4,6)+"-"+n.slice(0,4)+"\n"+n.slice(8,10)+":"+n.slice(10,12)+":"+n.slice(12,14) : n }
  function recordSuffix(i) { var n=recordName(i); return /^[0-9]{14}/.test(n) ? n.slice(15) : "" }
  signal wantsFullScreen()
@@ -126,7 +130,7 @@ Item {
        Row {
          width: panel.width; spacing: 12
          Text { text: "Dashcam"; font.pixelSize: 34; font.bold: true; color: "white" }
-         Text { text: "0.1.15"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
+         Text { text: "0.1.16"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
        }
        Text { width: panel.width; text: "Parked only · Connect Sensus to Mangoal Wi-Fi."; font.pixelSize: 20; wrapMode: Text.WordWrap; color: "#b1c8d8" }
        Row {
@@ -147,19 +151,13 @@ Item {
          width: panel.width; height: root.playerPhase===2&&root.playerTest===0&&root.pictureAllowed===1?Math.round(width*0.5625):76
          visible: root.playerPhase!==0; color: "#080e13"; radius: 6; clip: true
          Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===1 || root.playerTest===1; text: root.playerTest===1?"Silent media test · no picture or audio":"Waiting for a confirmed parked signal…"; color: "#e8bc78"; font.pixelSize: 21; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
-         Loader {
-           id: playerLoader; anchors.fill: parent; active: root.playerPhase===2 && root.full===1 && (root.playerTest===1 || root.pictureAllowed===1); source: active?(root.playerTest===1?"SilentTest.qml":"Player.qml"):""
-           onStatusChanged: {
-             if(status===Loader.Ready) root.playerBackend=root.playerTest===1?"Qt media test (no video output)":"Qt Multimedia loaded"
-             else if(status===Loader.Error) { root.playerBackend="Qt Multimedia failed to load"; errorStop.start() }
-           }
+         Image {
+           id: nativeImage; anchors.fill: parent; visible: root.playerPhase===2 && root.playerTest===0 && root.pictureAllowed===1; fillMode: Image.PreserveAspectFit; cache: false
+           source: visible ? root.nativeFrame : ""
          }
-         Binding { target: playerLoader.item; property: "mediaUrl"; value: root.playerPhase===2 && (root.playerTest===1 || root.pictureAllowed===1) && root.full===1 ? root.mediaUrl:""; when: playerLoader.status===Loader.Ready }
-         Binding { target: playerLoader.item; property: "allowed"; value: root.playerPhase===2 && (root.playerTest===1 || root.pictureAllowed===1) && root.full===1; when: playerLoader.status===Loader.Ready }
-         Timer { id: errorStop; interval: 1; onTriggered: root.command(6) }
-         Timer { running: root.playerPhase===2 && playerLoader.status===Loader.Ready; interval: 300; repeat: true; onTriggered: if(playerLoader.item) root.lastPlayerStatus=playerLoader.item.info }
+         Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===2&&root.playerTest===0&&root.pictureAllowed===1&&nativeImage.status!==Image.Ready; text: root.decoderFrames>0?"Frame decoded · waiting for preview":"Receiving video…"; color: "#b1c8d8"; font.pixelSize: 22; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
        }
-       Text { width: panel.width; visible: root.playerPhase!==0 || root.playerResult!==0; text: root.playerPhase===1?(root.playerTest===1?"Preparing test…":"Video remains locked while the vehicle status is unknown."):(root.playerPhase===2?root.playerBackend+" · temporary camera access\n"+root.lastPlayerStatus:root.playerMessage()+(root.playerTest===1&&root.lastPlayerStatus.length?"\n"+root.lastPlayerStatus:"")); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: panel.width; visible: root.playerPhase!==0 || root.playerResult!==0; text: root.playerPhase===1?(root.playerTest===1?"Preparing test…":"Video remains locked while the vehicle status is unknown."):(root.playerPhase===2?root.playerBackend+"\n"+root.nativeStatus():root.playerMessage()+"\n"+root.nativeStatus()); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
          width: panel.width; height: 60; radius: 8; color: "#9c5145"; visible: root.playerPhase!==0 || root.networkBusy
          Text { anchors.centerIn: parent; text: root.playerPhase!==0?"Stop playback":"Stop test"; font.pixelSize: 23; color: "white" }
@@ -208,13 +206,13 @@ Item {
              MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive&&root.recordCount>0; onClicked: root.command(19) }
            }
          }
-         Text { width: parent.width; text: "Silent tests run for 15 s without any video output. Media status and progress indicate backend access, not proven frame rendering."; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
+         Text { width: parent.width; text: "Silent native tests run for 15 s without visible output. Decoder frame count proves a decoded frame; preview rendering is separate."; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "Temporary outbound TCP 80/554 to 192.168.1.254 only. Access closes after test, stop or leaving view."; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "Firewall: "+root.fwVerified+"/2 verified · "+(root.fwActive?"session open":"session closed")+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+(root.fwCloseCode?" · cleanup retry 0x"+(root.fwCloseCode>>>0).toString(16):""); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "HTTP: "+root.result(root.httpCode,root.httpError,1)+"\nRTSP: "+root.result(root.rtspCode,root.rtspError,2)+"\nNovatek: "+root.result(root.versionCode,root.versionError,4)+"\nSDP: "+root.result(root.describeCode,root.describeError,8)+"\nFiles: "+root.result(root.fileCode,root.fileError,16)+" · "+root.filePaths+" FPATH tags"; color: "white"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP "+(root.setupCode||"—")+" · PLAY "+(root.playCode||"—")+"\n"+(root.rtpProof?"RTP packet received":"RTP packet not confirmed")+" · Stage "+root.streamStage; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Text { width: parent.width; visible: root.playTarget.length>0; text: "PLAY target: "+root.playTarget+"\nResponse prefix: "+root.playPrefix; textFormat: Text.PlainText; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WrapAnywhere }
-         Text { width: parent.width; visible: root.lastPlayerStatus.length>0; text: root.lastPlayerStatus; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+         Text { width: parent.width; visible: root.nativeStage>0; text: root.nativeStatus(); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        }
      }
    }

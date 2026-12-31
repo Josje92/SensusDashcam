@@ -5,7 +5,21 @@
 #include "../src/retry.h"
 #include "../src/route_info.h"
 #include "../src/firewall_scope.h"
-int main(){
+#include "../src/media_protocol.h"
+static unsigned pictures=0,lastSize=0;static unsigned char lastNal=0;
+static void capture(const mp::B*p,mp::U n,void*){++pictures;lastSize=n;if(n>=5)lastNal=p[4];}
+static void mediaTests(){
+ static mp::Rtp r; r.reset();unsigned char a[]={0x80,0xe0,0,1,0,0,0,1,0,0,0,1,0x65,0xaa};
+ r.packet(a,sizeof a,96,capture,0);assert(pictures==1&&lastSize==6&&lastNal==0x65&&r.packets==1);
+ unsigned char b[]={0x80,0x60,0,2,0,0,0,2,0,0,0,1,0x7c,0x85,0xab};
+ unsigned char c[]={0x80,0xe0,0,3,0,0,0,2,0,0,0,1,0x7c,0x45,0xcd};
+ r.packet(b,sizeof b,96,capture,0);r.packet(c,sizeof c,96,capture,0);assert(pictures==2&&lastSize==7&&lastNal==0x65);
+ c[3]=5;r.packet(c,sizeof c,96,capture,0);assert(pictures==2&&r.drops>0);
+ const unsigned char annex[]={0,0,0,1,0x67,0x42,0,0x1e,0,0,1,0x68,0x99};
+ assert(mp::hasNal(annex,sizeof annex,7)&&mp::hasNal(annex,sizeof annex,8)&&!mp::hasNal(annex,sizeof annex,5));
+ static mp::Ts ts;ts.reset();unsigned char empty[188]={0x47,0x1f,0xff,0x10};ts.input(empty,188,capture,0);assert(ts.packets==1&&ts.pid==-1);
+}
+int main(){mediaTests();
     assert(fwscope::allowed(0xc0a801feu,80,6));
     assert(fwscope::allowed(0xc0a801feu,554,6));
     assert(!fwscope::allowed(0xc0a801feu,443,6));
