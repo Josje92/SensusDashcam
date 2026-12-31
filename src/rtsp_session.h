@@ -14,7 +14,7 @@ inline Span cut(Span s,U n){return n<=s.n?Span{s.p+n,s.n-n}:Span{0,0};}
 inline Span header(Span s,const char *key){
  while(s.n){Span a=line(s);if(!a.n)break;if(starts(a,key,true)){U n=0;while(key[n])++n;return trim(cut(a,n));}}return {0,0};
 }
-inline int number(Span s){if(!s.n)return -1;int v=0;for(U i=0;i<s.n;i++){if(s.p[i]<'0'||s.p[i]>'9'||v>65535)return -1;v=v*10+s.p[i]-'0';}return v;}
+inline int number(Span s){if(!s.n)return -1;int v=0;for(U i=0;i<s.n;i++){if(s.p[i]<'0'||s.p[i]>'9'||v>(2147483647-(s.p[i]-'0'))/10)return -1;v=v*10+s.p[i]-'0';}return v;}
 // Complete RTSP message length; 0 means more bytes, -1 malformed/oversize.
 inline int messageLength(const char *p,U n,U cap){
  for(U i=0;i+3<n;i++)if(p[i]=='\r'&&p[i+1]=='\n'&&p[i+2]=='\r'&&p[i+3]=='\n'){

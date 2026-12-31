@@ -14,9 +14,9 @@ inline bool safePath(Span in,Recording &r){
   r.path[w++]=c;
  }
  r.path[w]=0;
- if(w-last<5)return false;
- Span ext={r.path+w-4,4};
- if(!starts(ext,".mp4",true)&&!starts(ext,".mov",true)&&!starts(ext,".avi",true))return false;
+ if(w-last<4)return false;
+ Span ext={r.path+w-4,4},ts={r.path+w-3,3};
+ if(!starts(ext,".mp4",true)&&!starts(ext,".mov",true)&&!starts(ext,".avi",true)&&!starts(ts,".ts",true))return false;
  for(U i=last;i<=w;i++)r.name[i-last]=r.path[i];
  return true;
 }

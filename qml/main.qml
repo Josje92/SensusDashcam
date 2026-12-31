@@ -78,7 +78,7 @@ Item {
  onPlayerPhaseChanged: if(playerPhase===1) { lastPlayerStatus=""; playerBackend="Loading Qt Multimedia" }
  property int codec: 0; property int setupCode: 0; property int playCode: 0
  property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
- property int firstPlayCode: 0; property int playAttempt: 0; property int playCount: 0; property string playTarget: ""
+ property int firstPlayCode: 0; property int playAttempt: 0; property int playCount: 0; property string playTarget: ""; property string playPrefix: ""; property int playEarlyRtp: 0
  function permission(g,d) {
    if(scopedTest) return "Destination WFP ("+fwVerified+"/2 verified)"
    if(!registered) return "Raw socket"
@@ -109,7 +109,7 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.11"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.12"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
        Rectangle {
          width: parent.width; height: 74; radius: 8; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
@@ -223,7 +223,8 @@ Item {
        Text { width: parent.width; visible: root.filePreview.length>0&&root.recordCount===0; text: "List XML sample: "+root.filePreview; textFormat: Text.PlainText; color: "#b1c8d8"; font.pixelSize: 19; wrapMode: Text.WrapAnywhere }
        Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP: "+(root.setupCode||"—")+" · PLAY: "+(root.playCode||"—"); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Text { width: parent.width; visible: root.playAttempt>0; text: "PLAY target "+root.playAttempt+"/"+root.playCount+": "+root.playTarget+(root.firstPlayCode?" · first response "+root.firstPlayCode:""); textFormat: Text.PlainText; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WrapAnywhere }
-       Text { width: parent.width; text: root.rtpProof?"RTP video packet received":root.sessionError?(["","Incomplete or oversized RTSP response","Unsupported or missing video track","TCP SETUP rejected or unsupported","PLAY rejected","Unexpected RTP framing","Session timed out","Connection closed or socket failure"][root.sessionError]||"Stream failed")+" (stage "+root.streamStage+")":root.busy&&root.streamStage?"Waiting for video transport…":"RTP video packet not confirmed"; font.pixelSize: 22; color: root.rtpProof?"#72d7a4":"#b1c8d8"; wrapMode: Text.WordWrap }
+       Text { width: parent.width; visible: root.playPrefix.length>0; text: "PLAY response prefix (hex): "+root.playPrefix; font.pixelSize: 19; color: "#b1c8d8"; wrapMode: Text.WrapAnywhere }
+       Text { width: parent.width; text: root.rtpProof?(root.playEarlyRtp?"RTP video packet received before PLAY acknowledgement":"RTP video packet received"):root.sessionError?(["","Incomplete or oversized RTSP response","Unsupported or missing video track","TCP SETUP rejected or unsupported","PLAY rejected","Unexpected RTP framing","Session timed out","Connection closed or socket failure"][root.sessionError]||"Stream failed")+" (stage "+root.streamStage+")":root.busy&&root.streamStage?"Waiting for video transport…":"RTP video packet not confirmed"; font.pixelSize: 22; color: root.rtpProof?"#72d7a4":"#b1c8d8"; wrapMode: Text.WordWrap }
        Rectangle {
           width: parent.width; height: 58; radius: 8; color: "#794332"; visible: root.busy && root.playerPhase===0
           Text { anchors.centerIn: parent; text: "Stop test"; font.pixelSize: 23; color: "white" }
