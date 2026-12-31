@@ -2,7 +2,9 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.12-beta (experimental playback)
+## Status: 0.1.13-beta (experimental playback)
+
+- Main view: Live View, Recordings, four-column text tiles and one collapsed diagnostic panel. The experimental player now uses the same verified temporary destination-scoped TCP access as recording discovery, only after a recent unrestricted level-0 event. Failed callback registration is retried in fullscreen; event count and freshness are visible. A successful registration is not itself proof of a parked vehicle. If the callback never supplies a current signal, playback remains locked. Native playback remains unverified on hardware.
 
 - Manual connection through normal Sensus Wi-Fi settings.
 - Read-only Network topology snapshot using Windows CE GetIpAddrTable, GetBestRoute and GetBestInterface (when exported). Shows IHU interface addresses, selected route and next hop toward the dashcam. This does not inspect VCM routing or change any routes/firewall settings; source candidate is inferred from interface index.

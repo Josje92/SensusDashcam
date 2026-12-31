@@ -45,6 +45,8 @@ Item {
  property int fileGrantDetail: 0
  function attemptsLabel(n,e) { return " · "+n+" attempt(s)"+(e?" · first error "+e:"") }
  property int vehicleRegistered: 0; property int vehicleLevel: -1; property int vehicleRestricted: -1; property int vehicleAllowed: -1
+ property int vehicleEvents: 0; property int vehicleAge: -1; property int vehicleAttempts: 0
+ property bool showDiagnostics: false
  property int playerPhase: 0; property int playerResult: 0; property int playerGrant: 0
  property string mediaUrl: ""; property string lastPlayerStatus: ""; property string playerBackend: "Not tested"
  property int fileCode: 0; property int fileError: 0; property int fileState: 0; property int fileStatus: -999; property int fileGrant: 0; property int recordCount: 0
@@ -74,7 +76,7 @@ Item {
  property string record22: ""
  property string record23: ""
  function recordName(i) { return root["record"+(i<10?"0":"")+i] }
- function playerMessage() { return ["", "Stopped", "", "Vehicle not confirmed stationary / app hidden", "Test ended or vehicle signal missing", "Qt Multimedia module unavailable", "Network registration refused"][playerResult]||"" }
+ function playerMessage() { return ["", "Stopped", "", "Video stopped: vehicle permission lost or app hidden.", "Playback test ended (15 s).", "Qt Multimedia module unavailable.", "Temporary camera access failed.", "No recent parked vehicle signal received."][playerResult]||"" }
  onPlayerPhaseChanged: if(playerPhase===1) { lastPlayerStatus=""; playerBackend="Loading Qt Multimedia" }
  property int codec: 0; property int setupCode: 0; property int playCode: 0
  property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
@@ -95,7 +97,10 @@ Item {
  }
  function stageLabel(n) { return ["—","socket","ioctl/bind","connect","select/SO_ERROR","send","recv"][n]||"?" }
  function command(n) { taps++; sent=n; probe(n) }
- property bool busy: (phase >= 1 && phase <= 3) || phase===7 || phase===8 || phase===9 || playerPhase!==0
+ property bool networkBusy: (phase >= 1 && phase <= 3) || phase===7 || phase===8 || phase===9
+ property bool busy: networkBusy || playerPhase!==0
+ function recordTitle(i) { var n=recordName(i); return /^[0-9]{14}/.test(n) ? n.slice(6,8)+"-"+n.slice(4,6)+"-"+n.slice(0,4)+"\n"+n.slice(8,10)+":"+n.slice(10,12)+":"+n.slice(12,14) : n }
+ function recordSuffix(i) { var n=recordName(i); return /^[0-9]{14}/.test(n) ? n.slice(15) : "" }
  signal wantsFullScreen()
  signal probe(int what)
  function ip(n) { return ((n>>>24)&255)+"."+((n>>>16)&255)+"."+((n>>>8)&255)+"."+(n&255) }
@@ -109,56 +114,32 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.12"; font.pixelSize: 34; font.bold: true; color: "white" }
-       Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
-       Rectangle {
-         width: parent.width; height: 74; radius: 8; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
-         Text { anchors.centerIn: parent; text: "Destination firewall test · Mangoal"; font.pixelSize: 25; color: "white" }
-         MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(8) }
+       Row {
+         width: panel.width; spacing: 12
+         Text { text: "Dashcam"; font.pixelSize: 34; font.bold: true; color: "white" }
+         Text { text: "0.1.13"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
        }
-       Text { width: parent.width; text: "Temporary permission for all IHU apps to 192.168.1.254 TCP 80/554 only. Ends after test, stop, or leaving view (60 s probe limit)."; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
-       Text { width: parent.width; visible: root.fwRuns>0; text: "Firewall: "+(["","Load WFP","Resolve WFP APIs","Destination scope","Open dynamic session","Add sublayer","Add HTTP rule","Verify HTTP rule","Add RTSP rule","Verify RTSP rule","Both rules verified"][root.fwStage]||"Unknown")+" · "+root.fwVerified+"/2 verified"+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+"\n"+(root.fwActive?(root.fwCloseCode?"Cleanup failed; retrying (0x"+(root.fwCloseCode>>>0).toString(16)+")":"Temporary session open"):"No active rule session"); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-       Text { width: parent.width; visible: root.fwAdded>0; text: "Added: "+root.fwAdded+"/2 · Last ID: "+(root.fwIdHigh>>>0).toString(16)+":"+(root.fwIdLow>>>0).toString(16)+" · Readback: "+(root.fwReadbackMethod===1?"GUID":root.fwReadbackMethod===2?"numeric ID":"none")+(root.fwKeyCode?" · GUID error 0x"+(root.fwKeyCode>>>0).toString(16):"")+(root.fwIdCode?" · ID error 0x"+(root.fwIdCode>>>0).toString(16):""); color: "#b1c8d8"; font.pixelSize: 21; wrapMode: Text.WordWrap }
-       Column {
-         width: parent.width; spacing: 3; visible: root.fwApiChecked===1
-         Text { width: parent.width; text: (root.fwApiMask & 15)===15?"Homebrew base APIs: 4/4 available":"Homebrew base APIs: one or more missing"; color: (root.fwApiMask & 15)===15?"#72d7a4":"#e8bc78"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-         Repeater {
-           model: ["FwpmEngineOpen0","FwpmEngineClose0","FwpmSubLayerAdd0","FwpmFilterAdd0","FwpmFilterGetById0","FwpmGetAppIdFromFileName0","FwpmFreeMemory0","FwpmFilterGetByKey0"]
-           Text { width: panel.width; text: ((root.fwApiMask & (1<<index))?"OK   ":(index===5||index===4||index===7)?"OPTIONAL / absent   ":"MISSING   ")+modelData; color: ((root.fwApiMask & (1<<index))||index===5||index===4||index===7)?"#b1c8d8":"#e8bc78"; font.pixelSize: 18; wrapMode: Text.WordWrap }
+       Text { width: panel.width; text: "Parked only · Connect Sensus to Mangoal Wi-Fi."; font.pixelSize: 20; wrapMode: Text.WordWrap; color: "#b1c8d8" }
+       Row {
+         width: panel.width; spacing: 10
+         Rectangle {
+           width: (panel.width-10)/2; height: 72; radius: 8; color: "#24776c"; opacity: root.busy||root.fwActive?0.5:1
+           Text { anchors.centerIn: parent; text: "Live View"; font.pixelSize: 26; color: "white" }
+           MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(4) }
+         }
+         Rectangle {
+           width: (panel.width-10)/2; height: 72; radius: 8; color: "#336b9e"; opacity: root.busy||root.fwActive?0.5:1
+           Text { anchors.centerIn: parent; text: "Recordings"; font.pixelSize: 26; color: "white" }
+           MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(5) }
          }
        }
+       Text { width: panel.width; text: root.vehicleAllowed===1?"Vehicle: parked signal confirmed":root.vehicleAllowed===0?"Vehicle: video restricted":"Vehicle: no recent parked signal"; color: root.vehicleAllowed===1?"#72d7a4":"#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
-         width: parent.width; height: 65; radius: 8; color: "#365472"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Network topology · read only"; font.pixelSize: 25; color: "white" }
-         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(7) }
-       }
-       Column {
-         width: parent.width; spacing: 8; visible: root.routeRuns>0
-         Text { width: parent.width; text: "IHU network snapshot #"+root.routeRuns; font.pixelSize: 26; font.bold: true; color: "white" }
-         Text { width: parent.width; text: "Target: 192.168.1.254 · BestRoute "+root.apiStatus(root.routeBestStatus)+" · BestInterface "+root.apiStatus(root.routeIfaceStatus); font.pixelSize: 21; color: "#b1c8d8"; wrapMode: Text.WordWrap }
-         Text { width: parent.width; visible: root.routeBestStatus===0||root.routeFallback===1; text: (root.routeFallback?"Route candidate: ":"Destination: ")+root.ip(root.routeDest)+" / "+root.ip(root.routeMask)+"\nNext hop: "+root.ip(root.routeHop)+" · Interface #"+root.routeIndex+" · Type "+root.routeType+"\nSource candidate: "+(root.routeSource?root.ip(root.routeSource):"unknown")+" · Metric "+root.routeMetric; font.pixelSize: 22; color: "white"; wrapMode: Text.WordWrap }
-         Text { width: parent.width; text: "Route table: "+root.apiStatus(root.routeTableStatus)+" · "+root.routeTableCount+" rows\nAddress table: "+root.apiStatus(root.routeAddrStatus)+" · "+root.routeCount+" shown"+(root.routeAddrStatus===0?(root.routeSubnet?" · Target subnet visible":" · No direct target subnet"):""); font.pixelSize: 22; color: "#b1c8d8"; wrapMode: Text.WordWrap }
-         Text { width: parent.width; visible: root.routeIfaceStatus===0; text: "BestInterface index: "+root.routeSelectedIndex; font.pixelSize: 21; color: "white" }
-         Repeater {
-           model: root.routeCount
-           Text { width: panel.width; text: "#"+root.iface("ifaceId",index)+" · "+root.ip(root.iface("ifaceIp",index))+" / "+root.ip(root.iface("ifaceMask",index)); font.pixelSize: 22; color: "white"; wrapMode: Text.WordWrap }
-         }
-       }
-       Rectangle {
-         width: parent.width; height: 65; radius: 8; color: "#245143"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Live View · experimental"; font.pixelSize: 25; color: "white" }
-         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(4) }
-       }
-       Rectangle {
-         width: parent.width; height: 65; radius: 8; color: "#254965"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Recordings · temporary camera access"; font.pixelSize: 25; color: "white" }
-         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(5) }
-       }
-       Text { width: parent.width; text: "Vehicle: "+(root.vehicleRegistered<0?"signal unavailable":root.vehicleAllowed===1?"level 0 / unrestricted (recent)":root.vehicleAllowed===0?"restricted or moving":"waiting for fresh signal")+" · Level "+root.vehicleLevel+" · Restriction "+root.vehicleRestricted; color: root.vehicleAllowed===1?"#72d7a4":"#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
-       Rectangle {
-         width: parent.width; height: root.playerPhase!==0? Math.round(width*9/16):0; visible: root.playerPhase!==0; color: "#000000"; clip: true
+         width: panel.width; height: root.playerPhase===2&&root.vehicleAllowed===1?Math.round(width*0.5625):76
+         visible: root.playerPhase!==0; color: "#080e13"; radius: 6; clip: true
+         Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===1; text: "Waiting for a confirmed parked signal…"; color: "#e8bc78"; font.pixelSize: 21; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
          Loader {
-           id: playerLoader; anchors.fill: parent; active: root.playerPhase!==0 && root.full===1; source: active?"Player.qml":""
+           id: playerLoader; anchors.fill: parent; active: root.playerPhase===2 && root.full===1 && root.vehicleAllowed===1; source: active?"Player.qml":""
            onStatusChanged: {
              if(status===Loader.Ready) root.playerBackend="Qt Multimedia loaded"
              else if(status===Loader.Error) { root.playerBackend="Qt Multimedia failed to load"; errorStop.start() }
@@ -166,71 +147,52 @@ Item {
          }
          Binding { target: playerLoader.item; property: "mediaUrl"; value: root.playerPhase===2 && root.vehicleAllowed===1 && root.full===1 ? root.mediaUrl:""; when: playerLoader.status===Loader.Ready }
          Binding { target: playerLoader.item; property: "allowed"; value: root.playerPhase===2 && root.vehicleAllowed===1 && root.full===1; when: playerLoader.status===Loader.Ready }
-         Text { anchors.centerIn: parent; width: parent.width-20; horizontalAlignment: Text.AlignHCenter; color: "white"; wrapMode: Text.WordWrap; font.pixelSize: 22; visible: root.playerPhase!==2 || root.vehicleAllowed!==1; text: "Video locked until a recent unrestricted level-0 vehicle signal is received." }
          Timer { id: errorStop; interval: 1; onTriggered: root.command(6) }
-         Timer { running: root.playerPhase!==0 && playerLoader.status===Loader.Ready; interval: 300; repeat: true; onTriggered: if(playerLoader.item) root.lastPlayerStatus=playerLoader.item.info }
+         Timer { running: root.playerPhase===2 && playerLoader.status===Loader.Ready; interval: 300; repeat: true; onTriggered: if(playerLoader.item) root.lastPlayerStatus=playerLoader.item.info }
        }
-       Text { width: parent.width; visible: root.playerPhase!==0 || root.playerResult!==0; text: root.playerBackend+(root.playerPhase===1?" · waiting for permission":root.playerPhase===2?" · playing test":"")+" \n"+root.lastPlayerStatus+" "+root.playerMessage(); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: panel.width; visible: root.playerPhase!==0 || root.playerResult!==0; text: root.playerPhase===1?"Video remains locked while the vehicle status is unknown.":(root.playerPhase===2?root.playerBackend+" · temporary camera access\n"+root.lastPlayerStatus:root.playerMessage()); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
-         width: parent.width; height: 53; radius: 8; color: "#794332"; visible: root.playerPhase!==0
-         Text { anchors.centerIn: parent; text: "Stop playback"; font.pixelSize: 23; color: "white" }
+         width: panel.width; height: 60; radius: 8; color: "#9c5145"; visible: root.playerPhase!==0 || root.networkBusy
+         Text { anchors.centerIn: parent; text: root.playerPhase!==0?"Stop playback":"Stop test"; font.pixelSize: 23; color: "white" }
          MouseArea { anchors.fill: parent; onClicked: root.command(0) }
        }
-       Text { width: parent.width; text: "Recordings: "+(root.fileState===0?"not tested / waiting":root.fileState===1?"list received":root.fileState===2?"partial list":root.fileState===3?"no supported video paths returned":"request failed")+" · "+root.recordCount+" files shown (max 24)"+(root.fileCode?" · HTTP "+root.fileCode:"")+(root.fileStatus!==-999?" · Camera status "+root.fileStatus:"")+(root.fileError?" · socket "+root.fileError:""); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
-       Repeater {
-         model: root.recordCount
-         Rectangle {
-           width: panel.width; height: 56; radius: 6; color: "#253b4c"; opacity: root.busy?0.5:1
-           Text { anchors.fill: parent; anchors.margins: 12; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; text: root.recordName(index); color: "white"; font.pixelSize: 21 }
-           MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(100+index) }
+       Text { width: panel.width; text: root.recordCount>0?"Recordings · "+root.recordCount+" files shown (max 24)":root.networkBusy?"Reading camera…":root.fileCode||root.fileError?"Recordings · "+root.result(root.fileCode,root.fileError,16):"Recordings · tap to load"; color: "#d5e0e8"; font.pixelSize: 22; font.bold: true; wrapMode: Text.WordWrap }
+       Grid {
+         id: recordsGrid; width: panel.width; columns: 4; spacing: 8
+         Repeater {
+           model: root.recordCount
+           Rectangle {
+             width: Math.floor((recordsGrid.width-3*recordsGrid.spacing)/4); height: 116; radius: 7; color: "#254965"; opacity: root.busy||root.fwActive?0.5:1
+             Column {
+               anchors.centerIn: parent; width: parent.width-12; spacing: 5
+               Text { width: parent.width; text: "▶"; horizontalAlignment: Text.AlignHCenter; color: "#b0d7f0"; font.pixelSize: 21 }
+               Text { width: parent.width; text: root.recordTitle(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAnywhere; color: "white"; font.pixelSize: 19 }
+               Text { width: parent.width; text: root.recordSuffix(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; color: "#9eb8ce"; font.pixelSize: 15 }
+             }
+             MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(100+index) }
+           }
          }
        }
        Rectangle {
-         width: parent.width; height: 74; radius: 8; color: directTap.pressed?"#34795d":"#245143"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Diagnostics · network, files and RTP"; font.pixelSize: 25; color: "white" }
-         MouseArea { id: directTap; anchors.fill: parent; enabled: !root.busy; onClicked: root.command(2) }
+         width: panel.width; height: 55; radius: 7; color: "#22333e"
+         Text { anchors.centerIn: parent; text: root.showDiagnostics?"Diagnostics  ▴":"Diagnostics  ▾"; font.pixelSize: 21; color: "#b1c8d8" }
+         MouseArea { anchors.fill: parent; onClicked: root.showDiagnostics=!root.showDiagnostics }
        }
-       Rectangle {
-         width: parent.width; height: 55; radius: 8; color: "#283947"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Compare direct socket (previous test)"; font.pixelSize: 22; color: "white" }
-         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(3) }
-       }
-       Text { width: parent.width; text: "Touch: "+root.taps+" · Native: "+root.nativeAck+" · Signal: "+(root.probeConnected===1?"OK":root.probeConnected===0?"FAILED":"unknown")+(root.blocked?" · command blocked":""); color: root.taps>root.nativeAck?"#e8bc78":"#a8c9dc"; font.pixelSize: 19; wrapMode: Text.WordWrap }
-       Rectangle {
-         width: parent.width; height: 68; radius: 8; color: "#254965"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Find local camera gateway"; font.pixelSize: 24; color: "white" }
-         MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(1) }
-       }
-       Text { width: parent.width; text: root.surveys===0?"No gateway survey yet":"Survey "+root.surveys+": "+(root.adapterError!==0?"Adapter API error "+root.adapterError:root.gatewayCount===0?"No private gateway found. Direct test still available.":root.gatewayCount+" gateway(s) found."); font.pixelSize: 22; color: "#b1c8d8"; wrapMode: Text.WordWrap }
-       Repeater {
-         model: root.gatewayCount
+       Column {
+         width: panel.width; spacing: 10; visible: root.showDiagnostics
+         Text { width: parent.width; text: "Vehicle callback: "+(root.vehicleRegistered===1?"registered":root.vehicleRegistered===-1?"failed":"not registered")+" · attempts "+root.vehicleAttempts+" · events "+root.vehicleEvents+"\nLevel "+root.vehicleLevel+" · Restriction "+root.vehicleRestricted+" · Last event "+(root.vehicleAge<0?"never":Math.floor(root.vehicleAge/1000)+" s ago"); color: "#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Rectangle {
-           width: panel.width; height: 62; radius: 8; color: "#254965"; opacity: root.busy?0.5:1
-           Text { anchors.centerIn: parent; text: "Test "+root.ip([root.gateway0,root.gateway1,root.gateway2,root.gateway3,root.gateway4,root.gateway5,root.gateway6,root.gateway7][index]); color: "white"; font.pixelSize: 25 }
-           MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(10+index) }
+           width: parent.width; height: 58; radius: 7; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
+           Text { anchors.centerIn: parent; text: "Run camera test"; color: "white"; font.pixelSize: 22 }
+           MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(8) }
          }
+         Text { width: parent.width; text: "Temporary outbound TCP 80/554 to 192.168.1.254 only. Access closes after test, stop or leaving view."; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
+         Text { width: parent.width; text: "Firewall: "+root.fwVerified+"/2 verified · "+(root.fwActive?"session open":"session closed")+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+(root.fwCloseCode?" · cleanup retry 0x"+(root.fwCloseCode>>>0).toString(16):""); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+         Text { width: parent.width; text: "HTTP: "+root.result(root.httpCode,root.httpError,1)+"\nRTSP: "+root.result(root.rtspCode,root.rtspError,2)+"\nNovatek: "+root.result(root.versionCode,root.versionError,4)+"\nSDP: "+root.result(root.describeCode,root.describeError,8)+"\nFiles: "+root.result(root.fileCode,root.fileError,16)+" · "+root.filePaths+" FPATH tags"; color: "white"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+         Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP "+(root.setupCode||"—")+" · PLAY "+(root.playCode||"—")+"\n"+(root.rtpProof?"RTP packet received":"RTP packet not confirmed")+" · Stage "+root.streamStage; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+         Text { width: parent.width; visible: root.playTarget.length>0; text: "PLAY target: "+root.playTarget+"\nResponse prefix: "+root.playPrefix; textFormat: Text.PlainText; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WrapAnywhere }
+         Text { width: parent.width; visible: root.lastPlayerStatus.length>0; text: root.lastPlayerStatus; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        }
-       Rectangle { width: parent.width; height: 2; color: "#33444e" }
-       Text { text: "Connection results"; color: "white"; font.pixelSize: 28; font.bold: true }
-       Text { width: parent.width; text: root.busy?(root.phase===7?"Registering: ":root.phase===9?"Waiting for route: ":root.phase===8?"Retrying: ":"Testing: ")+(["HTTP","RTSP","Version API","Stream description","Recording list"][root.step]||"Finishing")+"…":root.phase===4?"Test finished":root.phase===5?"Gateway changed or socket API unavailable":root.phase===6?"Stopped":"Ready"; color: "#b1c8d8"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "HTTP (80): "+root.result(root.httpCode,root.httpError,1)+"\n"+root.permission(root.grant0,root.detail0)+" · "+root.stageLabel(root.stage0)+root.attemptsLabel(root.attempts0,root.first0); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "RTSP (554): "+root.result(root.rtspCode,root.rtspError,2)+"\n"+root.permission(root.grant1,root.detail1)+" · "+root.stageLabel(root.stage1)+root.attemptsLabel(root.attempts1,root.first1); color: "white"; font.pixelSize: 23; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "Target: "+(root.targetIp?root.ip(root.targetIp):"—")+" · Local: "+(root.localIp?root.ip(root.localIp):"unknown")+" · Registrations "+root.registrationCount; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":"")+"\n"+root.permission(root.grant2,root.detail2)+" · "+root.stageLabel(root.stage2)+root.attemptsLabel(root.attempts2,root.first2); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":"")+"\n"+root.permission(root.grant3,root.detail3)+" · "+root.stageLabel(root.stage3)+root.attemptsLabel(root.attempts3,root.first3); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-       Text { width: parent.width; text: "Recording list: "+root.result(root.fileCode,root.fileError,16)+" · "+root.permission(root.fileGrant,root.fileGrantDetail)+root.attemptsLabel(root.attempts4,root.first4)+" · files "+root.recordCount; color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-       Text { width: parent.width; visible: root.fileCode!==0; text: "List body: "+root.fileBytes+" bytes · FPATH tags: "+root.filePaths+(root.fileStatus!==-999?" · camera status "+root.fileStatus:""); color: "#b1c8d8"; font.pixelSize: 21; wrapMode: Text.WordWrap }
-       Text { width: parent.width; visible: root.filePreview.length>0&&root.recordCount===0; text: "List XML sample: "+root.filePreview; textFormat: Text.PlainText; color: "#b1c8d8"; font.pixelSize: 19; wrapMode: Text.WrapAnywhere }
-       Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP: "+(root.setupCode||"—")+" · PLAY: "+(root.playCode||"—"); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
-       Text { width: parent.width; visible: root.playAttempt>0; text: "PLAY target "+root.playAttempt+"/"+root.playCount+": "+root.playTarget+(root.firstPlayCode?" · first response "+root.firstPlayCode:""); textFormat: Text.PlainText; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WrapAnywhere }
-       Text { width: parent.width; visible: root.playPrefix.length>0; text: "PLAY response prefix (hex): "+root.playPrefix; font.pixelSize: 19; color: "#b1c8d8"; wrapMode: Text.WrapAnywhere }
-       Text { width: parent.width; text: root.rtpProof?(root.playEarlyRtp?"RTP video packet received before PLAY acknowledgement":"RTP video packet received"):root.sessionError?(["","Incomplete or oversized RTSP response","Unsupported or missing video track","TCP SETUP rejected or unsupported","PLAY rejected","Unexpected RTP framing","Session timed out","Connection closed or socket failure"][root.sessionError]||"Stream failed")+" (stage "+root.streamStage+")":root.busy&&root.streamStage?"Waiting for video transport…":"RTP video packet not confirmed"; font.pixelSize: 22; color: root.rtpProof?"#72d7a4":"#b1c8d8"; wrapMode: Text.WordWrap }
-       Rectangle {
-          width: parent.width; height: 58; radius: 8; color: "#794332"; visible: root.busy && root.playerPhase===0
-          Text { anchors.centerIn: parent; text: "Stop test"; font.pixelSize: 23; color: "white" }
-          MouseArea { anchors.fill: parent; onClicked: root.command(0) }
-       }
-       Text { width: parent.width; text: "Experimental Qt Multimedia playback; diagnostics remain available. No recording mode changes, deleting, formatting or camera settings."; font.pixelSize: 20; color: "#a6b5c1"; wrapMode: Text.WordWrap }
      }
    }
  }

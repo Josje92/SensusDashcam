@@ -7,6 +7,9 @@ namespace vehicle {
 static volatile unsigned seq=0,stamp=0;
 static volatile int level=-1,restricted=-1;
 static int registered=0;
+static unsigned attempts=0;
+static unsigned events(){return __atomic_load_n(&seq,__ATOMIC_ACQUIRE)/2;}
+static int age(){if(!events())return -1;unsigned elapsed=GetTickCount()-__atomic_load_n(&stamp,__ATOMIC_ACQUIRE);return elapsed>2147483647u?2147483647:(int)elapsed;}
 static void unused(void*,int,int){}
 static void gone(void*){__atomic_store_n(&restricted,-1,__ATOMIC_RELEASE);}
 static void speed(void*,int l,int r){
@@ -19,7 +22,9 @@ static void *const callbacks[20]={(void*)gone,VEH_OTHER,(void*)speed,VEH_OTHER,V
 #undef VEH_OTHER
 static const void *const listener[1]={callbacks};
 static void start(){
- HANDLE dll=LoadLibraryW(L"QtVictoriaIF.dll");if(!dll){registered=-1;return;}
+ if(registered==1)return;
+ ++attempts;
+ static HANDLE dll=0;if(!dll)dll=LoadLibraryW(L"QtVictoriaIF.dll");if(!dll){registered=-1;return;}
  auto info=(void*(*)())GetProcAddressW(dll,L"?GetInstance@QVICIFHUInfo@@SAPAV1@XZ");
  auto listen=(unsigned char(*)(void*,const void*))GetProcAddressW(dll,L"?AddEventCallback@QVICIFHUInfo@@QAA_NPBVAbstractQVICIFHUInfoCallBack@@@Z");
  void *hu=info?info():0;registered=hu&&listen&&(listen(hu,listener)&255)?1:-1;
