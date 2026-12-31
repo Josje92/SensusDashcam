@@ -27,6 +27,37 @@ inline bool tokenCopy(Span s,char *out,U cap,bool path){
  if(!s.n||s.n>=cap)return false;for(U i=0;i<s.n;i++){char c=s.p[i];if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||(path&&(c=='/'||c==':'||c=='='||c=='?'||c=='&'||c=='%'))))return false;out[i]=c;}out[s.n]=0;return true;
 }
 inline bool cameraUri(Span s){return starts(s,"rtsp://192.168.1.254/")||starts(s,"rtsp://192.168.1.254:554/");}
+inline bool sameText(const char *a,const char *b){return strLength(a)==strLength(b)&&starts({a,strLength(a)},b);}
+inline bool resolveControl(const char *base,Span value,char *out,U cap){
+ if(!value.n)return false;
+ if(cameraUri(value))return tokenCopy(value,out,cap,true);
+ if(starts(value,"rtsp:",true)||starts(value,"//")||starts(value,"*"))return false;
+ const char *prefix=value.p[0]=='/'?"rtsp://192.168.1.254:554":base;
+ if(value.p[0]!='/'&&!cameraUri({base,strLength(base)}))return false;
+ U n=strLength(prefix);bool slash=value.p[0]!='/'&&prefix[n-1]!='/';
+ if(n+(slash?1:0)+value.n>=cap)return false;
+ for(U i=0;i<n;i++)out[i]=prefix[i];
+ if(slash)out[n++]='/';
+ return tokenCopy(value,out+n,cap-n,true);
+}
+inline bool sessionControl(Span s,Span &control){
+ while(s.n){Span a=line(s);if(starts(a,"m="))break;if(starts(a,"a=control:")){control=trim(cut(a,10));return control.n>0;}}
+ return false;
+}
+inline U playTargets(Span s,const char *base,const char *setup,char (&out)[3][200]){
+ U n=0;Span ctl={0,0};char candidate[200];
+ auto add=[&](const char *v){
+  if(!cameraUri({v,strLength(v)}))return;
+  for(U i=0;i<n;i++)if(sameText(out[i],v))return;
+  if(n<3&&tokenCopy({v,strLength(v)},out[n],200,true))++n;
+ };
+ if(sessionControl(s,ctl)){
+  if(ctl.n==1&&ctl.p[0]=='*')add(base);
+  else if(resolveControl(base,ctl,candidate,sizeof candidate))add(candidate);
+ }
+ add(setup);add(base);
+ return n;
+}
 inline bool videoTrack(Span s,char *control,U cap,int &codec,int &pt){
  bool video=false;codec=0;pt=-1;control[0]=0;
  while(s.n){Span a=line(s);

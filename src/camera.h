@@ -51,7 +51,7 @@ static char request[640], response[8192];
 static char fileResponse[65536];static Recording records[maxRecords];static U recordCount,fileState;static int fileStatus=-999;
 static int videoCodec, payloadType, setupCode, playCode, rtpProof, sessionError;
 static U streamStage;
-static char track[200], session[100], baseUri[200];
+static char track[200], session[100], baseUri[200], setupUri[200], playUri[3][200];static U playCount,playAttempt,firstPlayCode;static U fileBytes,filePaths,fileRevision,streamRevision;static char filePreview[240];
 static bool active(){return (phase>=1&&phase<=3)||phase==7||phase==8||phase==9;}
 static U fault(){return api.error?(U)api.error():0;}
 static bool init(){
@@ -99,13 +99,13 @@ static void openSocket();
 static void streamFinish(int why){sessionError=why;finish(codes[3],0);}
 static void startStreamRequest(U stage){
     streamStage=stage;offset=length=received=0;started=GetTickCount();phase=2;
-    if(stage==1){append("SETUP ");if(starts({track,(U)strLength(track)},"rtsp://"))append(track);else if(track[0]=='/'){append("rtsp://");host();append(":554");append(track);}else{append(baseUri);if(baseUri[strLength(baseUri)-1]!='/')append("/");append(track);}
+    if(stage==1){append("SETUP ");append(setupUri);
         append(" RTSP/1.0\r\nCSeq: 3\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n\r\n");}
-    else {append("PLAY rtsp://");host();append(":554/novatek/sub RTSP/1.0\r\nCSeq: 4\r\nSession: ");append(session);append("\r\n\r\n");}
+    else {++streamRevision;append("PLAY ");append(playUri[playAttempt]);append(" RTSP/1.0\r\nCSeq: ");decimal(4+playAttempt);append("\r\nSession: ");append(session);append("\r\n\r\n");}
 }
 static void teardown(){
     if(!session[0]||sock==none)return;
-    length=0;append("TEARDOWN rtsp://");host();append(":554/novatek/sub RTSP/1.0\r\nCSeq: 5\r\nSession: ");append(session);append("\r\n\r\n");api.send(sock,request,length,0);
+    length=0;append("TEARDOWN ");append(playCount?playUri[playAttempt]:setupUri);append(" RTSP/1.0\r\nCSeq: ");decimal(5+playAttempt);append("\r\nSession: ");append(session);append("\r\n\r\n");api.send(sock,request,length,0);
 }
 static void inspectStream(){
     if(streamStage<3){
@@ -120,6 +120,9 @@ static void inspectStream(){
             if(!base.p)base=header(data,"Content-Location:");
             if(base.p&&cameraUri(base)){if(!tokenCopy(base,baseUri,sizeof baseUri,true)){streamFinish(2);return;}}
             else {const char *fallback="rtsp://192.168.1.254:554/novatek/sub";tokenCopy({fallback,(U)strLength(fallback)},baseUri,sizeof baseUri,true);}
+            if(!resolveControl(baseUri,{track,strLength(track)},setupUri,sizeof setupUri)){streamFinish(2);return;}
+            playCount=playTargets(bodyOf(data),baseUri,setupUri,playUri);
+            if(!playCount){streamFinish(2);return;}
             startStreamRequest(1);return;
         }
         if(streamStage==1){
@@ -127,7 +130,11 @@ static void inspectStream(){
             if(code!=200||!sessionId(data,session,sizeof session)||!contains(transport.p,transport.n,"interleaved=0-1")){teardown();streamFinish(3);return;}
             startStreamRequest(2);return;
         }
-        playCode=code;if(code!=200){teardown();streamFinish(4);return;}
+        playCode=code;if(!firstPlayCode&&code>0)firstPlayCode=(U)code;
+        if(code!=200){
+            if((code==404||code==459||code==460)&&playAttempt+1<playCount){++playAttempt;startStreamRequest(2);return;}
+            teardown();streamFinish(4);return;
+        }
         U remain=received-(U)frame;for(U i=0;i<remain;i++)response[i]=response[i+frame];received=remain;streamStage=3;started=GetTickCount();
     }
     while(received){
@@ -170,7 +177,7 @@ static void openSocket(){
 static void reset(){
     memset(codes,0,sizeof codes);memset(errors,0,sizeof errors);memset(tcp,0,sizeof tcp);memset(grant,0,sizeof grant);memset(grantDetail,0,sizeof grantDetail);memset(socketStage,0,sizeof socketStage);
     memset(attempts,0,sizeof attempts);memset(firstError,0,sizeof firstError);groupGrant=0;registrations=cursor=0;
-    xmlMatch=sdpMatch=chosenLocal=0;which=0;streamStage=0;videoCodec=setupCode=playCode=rtpProof=sessionError=0;payloadType=-1;track[0]=session[0]=baseUri[0]=0;
+    xmlMatch=sdpMatch=chosenLocal=0;which=0;streamStage=0;videoCodec=setupCode=playCode=rtpProof=sessionError=0;payloadType=-1;track[0]=session[0]=baseUri[0]=setupUri[0]=0;playCount=playAttempt=firstPlayCode=0;fileBytes=filePaths=0;filePreview[0]=0;++fileRevision;++streamRevision;
 }
 static void begin(U ip,U bindIp,bool known,bool registered=false){
     if(fw::eng)return;
@@ -202,9 +209,9 @@ static void startFiles(){
  testedTarget=target=mangoalIp;local=0;
  if(!init()){fileState=4;stop(5);return;}next();
 }
-static void startScoped(){
+static void startScoped(bool filesOnly=false){
  if(active()||fw::eng)return;
- lastScoped=true;usePermit=false;reset();limit=5;plan[0]=2;plan[1]=4;plan[2]=0;plan[3]=3;plan[4]=1;
+ lastScoped=true;usePermit=false;reset();limit=filesOnly?2:5;plan[0]=2;plan[1]=4;plan[2]=0;plan[3]=3;plan[4]=1;
  which=2;recordCount=fileState=0;fileStatus=-999;testedTarget=target=mangoalIp;local=0;
  if(!fw::start()){stop(5);return;}
  scopedPermit=true;scopedSince=GetTickCount();
@@ -213,6 +220,11 @@ static void startScoped(){
 static void finishFiles(int error,bool complete){
  int code=currentCode();Span data={fileResponse,received};Span body=bodyOf(data);
  recordCount=code==200?parseRecordings(body,records,maxRecords):0;
+ fileBytes=body.n;filePaths=0;Span rest=body;int at;
+ while((at=find(rest,"<FPATH>"))>=0){++filePaths;rest=cut(rest,(U)at+7);}
+ U previewLen=body.n<sizeof filePreview-1?body.n:sizeof filePreview-1;
+ for(U i=0;i<previewLen;i++){unsigned char x=body.p[i];filePreview[i]=x>=32&&x<127?(char)x:(x==10||x==13||x==9?' ':'.');}
+ filePreview[previewLen]=0;++fileRevision;
  int a=find(body,"<Status>"),b=find(body,"</Status>");
  if(a>=0&&b>a+8){Span val=trim({body.p+a+8,(U)(b-a-8)});bool neg=val.n&&val.p[0]=='-';int x=number(neg?cut(val,1):val);if(x>=0)fileStatus=neg?-x:x;}
  fileState=recordCount?(complete?1:2):code==200&&complete?3:4;

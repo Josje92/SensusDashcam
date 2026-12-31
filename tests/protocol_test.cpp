@@ -33,6 +33,13 @@ int main(){
     const char *sdp="v=0\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=control:trackID=0\r\nm=audio 0 RTP/AVP 97\r\na=control:trackID=1\r\n";
     char track[200],session[80];int codec,pt;
     assert(cam::videoTrack({sdp,cam::strLength(sdp)},track,sizeof track,codec,pt)&&codec==1&&pt==96&&cam::starts({track,cam::strLength(track)},"trackID=0"));
+    char setup[200],targets[3][200];
+    const char *base="rtsp://192.168.1.254:554/novatek/sub/";
+    assert(cam::resolveControl(base,{"trackID=0",9},setup,sizeof setup));
+    assert(cam::sameText(setup,"rtsp://192.168.1.254:554/novatek/sub/trackID=0"));
+    assert(cam::playTargets({sdp,cam::strLength(sdp)},base,setup,targets)==2&&cam::sameText(targets[0],setup)&&cam::sameText(targets[1],base));
+    const char *aggregate="v=0\r\na=control:*\r\nm=video 0 RTP/AVP 96\r\na=control:trackID=0\r\n";
+    assert(cam::playTargets({aggregate,cam::strLength(aggregate)},base,setup,targets)==2&&cam::sameText(targets[0],base));
     const char *bad="m=video 0 RTP/AVP 96\r\na=control:rtsp://other/track\r\n";
     assert(!cam::videoTrack({bad,cam::strLength(bad)},track,sizeof track,codec,pt));
     const char *msg="RTSP/1.0 200 OK\r\nContent-Length: 4\r\nSession: test1;timeout=60\r\n\r\nbody";

@@ -2,7 +2,7 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.10-beta (experimental playback)
+## Status: 0.1.11-beta (experimental playback)
 
 - Manual connection through normal Sensus Wi-Fi settings.
 - Read-only Network topology snapshot using Windows CE GetIpAddrTable, GetBestRoute and GetBestInterface (when exported). Shows IHU interface addresses, selected route and next hop toward the dashcam. This does not inspect VCM routing or change any routes/firewall settings; source candidate is inferred from interface index.
@@ -10,9 +10,9 @@ Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mango
 - Bounded HTTP GET / and RTSP OPTIONS requests, using the corresponding local adapter IP.
 - Direct Mangoal test at 192.168.1.254 (confirmed router address); does not require gateway enumeration. Read-only Novatek version API and RTSP DESCRIBE probe for /novatek/sub, based on a protocol hypothesis. Touch/native acknowledgement counters distinguish QML event failures from network failures. No credentials or SSID stored.
 - Native Sensus QtVictoriaIF registration for HTTP and RTSP, using the normal framework (no firewall changes). Explicit refusals are reported; a direct-socket comparison is still available. Same-transport requests are grouped under one registration; on a 10013/10060 before any response from the version, recording or stream endpoints, retry up to twice with growing delay. Explicit refusals stop that transport group, including late callbacks. Registration is released when changing protocol or on close. Combined diagnostics include the recording list and may take up to two minutes.
-- For the registered Mangoal and scoped firewall tests: parse the video SDP, request interleaved RTP over TCP, send PLAY and check for a matching RTP video payload type. Release the session on completion; best-effort TEARDOWN. No recording commands.
+- For the registered Mangoal and scoped firewall tests: parse the video SDP, request interleaved RTP over TCP, resolve SDP session and track controls, try distinct advertised PLAY targets on 404/459/460, and check for a matching RTP video payload type. Release the session on completion; best-effort TEARDOWN. No recording commands.
 - Optional, isolated Qt Multimedia player test for the live RTSP URL and direct HTTP recording URLs. The installed Qt backend and codec support are unverified. If the optional module is missing, the native diagnostic page stays available. This is not the Plex FFmpeg decoder.
-- Recordings: read-only GET command 3015, bounded 64 KiB response, at most 24 validated MP4/MOV/AVI paths. Some firmware only lists files in playback mode; the app does not change mode or stop recording.
+- Recordings: read-only GET command 3015, bounded 64 KiB response, at most 24 validated MP4/MOV/AVI paths. Displays bounded XML sample and FPATH count if no paths are accepted. Some firmware only lists files in playback mode; the app does not change mode or stop recording.
 - Vehicle signal callback ABI from aaayd Plex 1.0.1 (GPL-3.0). Unknown or expired vehicle state denies picture and playback; only a recent Sensus level-0 unrestricted event permits a short test, and losing it stops playback. Hardware semantics and availability need verification. Always park the vehicle.
 - Explicit Destination firewall test: a dynamic, outbound IPv4 WFP session with precisely two destination + TCP + port filters (192.168.1.254:80 and :554), based on Homebrew's WFP mechanism. Applies to any IHU app while active: the app-identity API is absent on the tested IHU, so this test deliberately limits by destination instead. All eight exports are inventoried; app identity is optional, the four Homebrew base APIs, memory release and at least one readback API are mandatory. The app supplies unique fixed rule GUIDs and prefers lookup by GUID, with numeric-ID lookup only as a readback fallback. Both the rule key and all scope conditions are verified. No probe runs if verification fails. Both rules must be read back and verified before probing. No broader fallback if the APIs or conditions are unavailable. Closes automatically on completion, stop, view change or 60-second timeout; failed close is reported and retried. No permanent firewall changes, Wi-Fi controls, telemetry, autostart, or DIM integration. Hardware support for the destination-scoped rules and the network path is unverified. The existing playback safety gate is unchanged.
 - On one Mangoal Model A in a Volvo V60, both the version endpoint and RTSP DESCRIBE returned 200 with matching XML and video SDP. This does not yet prove video transport. The [Frogdash documentation](https://github.com/averyizatt/frogdash/blob/main/docs/dashcam.md) is a lead, not proof.
@@ -29,7 +29,7 @@ After a successful publish, in Homebrew > Repositories > Add repository enter:
 Josje92/SensusDashcam
 ```
 
-Install Sensus Dashcam. Park, close CarPlay/phone dashcam app, join the dashcam Wi-Fi using regular Sensus settings, open the app in full view, tap Destination firewall test first; screenshot the WFP stage and connection results. Live View and Recordings retain the normal registration path; screenshot results, including the Touch/Native/Signal line. Gateway survey is optional. Restore your original Wi-Fi settings afterwards.
+Install Sensus Dashcam. Park, close CarPlay/phone dashcam app, join the dashcam Wi-Fi using regular Sensus settings, open the app in full view, tap Destination firewall test first; screenshot the WFP stage and connection results. Recordings also uses the temporary destination-only rules; Live View retains the normal registration path and safety gate; screenshot results, including the Touch/Native/Signal line. Gateway survey is optional. Restore your original Wi-Fi settings afterwards.
 
 ## Mac diagnostic
 

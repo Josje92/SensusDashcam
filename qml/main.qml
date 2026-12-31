@@ -48,6 +48,7 @@ Item {
  property int playerPhase: 0; property int playerResult: 0; property int playerGrant: 0
  property string mediaUrl: ""; property string lastPlayerStatus: ""; property string playerBackend: "Not tested"
  property int fileCode: 0; property int fileError: 0; property int fileState: 0; property int fileStatus: -999; property int fileGrant: 0; property int recordCount: 0
+ property int fileBytes: 0; property int filePaths: 0; property string filePreview: ""
  property string record00: ""
  property string record01: ""
  property string record02: ""
@@ -77,6 +78,7 @@ Item {
  onPlayerPhaseChanged: if(playerPhase===1) { lastPlayerStatus=""; playerBackend="Loading Qt Multimedia" }
  property int codec: 0; property int setupCode: 0; property int playCode: 0
  property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
+ property int firstPlayCode: 0; property int playAttempt: 0; property int playCount: 0; property string playTarget: ""
  function permission(g,d) {
    if(scopedTest) return "Destination WFP ("+fwVerified+"/2 verified)"
    if(!registered) return "Raw socket"
@@ -107,7 +109,7 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.10"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.11"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
        Rectangle {
          width: parent.width; height: 74; radius: 8; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
@@ -149,7 +151,7 @@ Item {
        }
        Rectangle {
          width: parent.width; height: 65; radius: 8; color: "#254965"; opacity: root.busy?0.5:1
-         Text { anchors.centerIn: parent; text: "Recordings · read SD card list"; font.pixelSize: 25; color: "white" }
+         Text { anchors.centerIn: parent; text: "Recordings · temporary camera access"; font.pixelSize: 25; color: "white" }
          MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.command(5) }
        }
        Text { width: parent.width; text: "Vehicle: "+(root.vehicleRegistered<0?"signal unavailable":root.vehicleAllowed===1?"level 0 / unrestricted (recent)":root.vehicleAllowed===0?"restricted or moving":"waiting for fresh signal")+" · Level "+root.vehicleLevel+" · Restriction "+root.vehicleRestricted; color: root.vehicleAllowed===1?"#72d7a4":"#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
@@ -217,7 +219,10 @@ Item {
        Text { width: parent.width; text: "Novatek version API: "+root.result(root.versionCode,root.versionError,4)+(root.xmlMatch?" · XML match":"")+"\n"+root.permission(root.grant2,root.detail2)+" · "+root.stageLabel(root.stage2)+root.attemptsLabel(root.attempts2,root.first2); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Text { width: parent.width; text: "RTSP /novatek/sub: "+root.result(root.describeCode,root.describeError,8)+(root.sdpMatch?" · video SDP":"")+"\n"+root.permission(root.grant3,root.detail3)+" · "+root.stageLabel(root.stage3)+root.attemptsLabel(root.attempts3,root.first3); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Text { width: parent.width; text: "Recording list: "+root.result(root.fileCode,root.fileError,16)+" · "+root.permission(root.fileGrant,root.fileGrantDetail)+root.attemptsLabel(root.attempts4,root.first4)+" · files "+root.recordCount; color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; visible: root.fileCode!==0; text: "List body: "+root.fileBytes+" bytes · FPATH tags: "+root.filePaths+(root.fileStatus!==-999?" · camera status "+root.fileStatus:""); color: "#b1c8d8"; font.pixelSize: 21; wrapMode: Text.WordWrap }
+       Text { width: parent.width; visible: root.filePreview.length>0&&root.recordCount===0; text: "List XML sample: "+root.filePreview; textFormat: Text.PlainText; color: "#b1c8d8"; font.pixelSize: 19; wrapMode: Text.WrapAnywhere }
        Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP: "+(root.setupCode||"—")+" · PLAY: "+(root.playCode||"—"); color: "white"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; visible: root.playAttempt>0; text: "PLAY target "+root.playAttempt+"/"+root.playCount+": "+root.playTarget+(root.firstPlayCode?" · first response "+root.firstPlayCode:""); textFormat: Text.PlainText; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WrapAnywhere }
        Text { width: parent.width; text: root.rtpProof?"RTP video packet received":root.sessionError?(["","Incomplete or oversized RTSP response","Unsupported or missing video track","TCP SETUP rejected or unsupported","PLAY rejected","Unexpected RTP framing","Session timed out","Connection closed or socket failure"][root.sessionError]||"Stream failed")+" (stage "+root.streamStage+")":root.busy&&root.streamStage?"Waiting for video transport…":"RTP video packet not confirmed"; font.pixelSize: 22; color: root.rtpProof?"#72d7a4":"#b1c8d8"; wrapMode: Text.WordWrap }
        Rectangle {
           width: parent.width; height: 58; radius: 8; color: "#794332"; visible: root.busy && root.playerPhase===0

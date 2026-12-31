@@ -94,7 +94,7 @@ public:
         if(what==3 && !cam::active() && !playPhase) cam::startKnown(false);
         if(what==0) {if(playPhase)stopPlayer(1);else cam::stop(6);}
         if(what==4 && !cam::active()&&!playPhase)startPlayer(-1);
-        if(what==5 && !cam::active()&&!playPhase)cam::startFiles();
+        if(what==5 && !cam::active()&&!playPhase)cam::startScoped(true);
         if(what==6 && playPhase)stopPlayer(5);
         if(what>=100&&what<100+(int)cam::recordCount&&!cam::active()&&!playPhase)startPlayer(what-100);
         if(what==1 && !cam::active()&&!playPhase) cam::survey();
@@ -167,9 +167,9 @@ private:
         set("fileGrantDetail",cam::grantDetail[4]);
         set("vehicleRegistered",vehicle::registered);set("vehicleLevel",vehicle::level);set("vehicleRestricted",vehicle::restricted);set("vehicleAllowed",vehicle::state());
         set("playerPhase",playPhase);set("playerResult",playResult);set("playerGrant",playGrant);
-        set("fileCode",cam::codes[4]);set("fileError",cam::errors[4]);set("fileState",cam::fileState);set("fileStatus",cam::fileStatus);set("fileGrant",cam::grant[4]);
+        set("fileCode",cam::codes[4]);set("fileError",cam::errors[4]);set("fileState",cam::fileState);set("fileStatus",cam::fileStatus);set("fileGrant",cam::grant[4]);set("fileBytes",cam::fileBytes);set("filePaths",cam::filePaths);if(fileRevision!=cam::fileRevision){fileRevision=cam::fileRevision;setString("filePreview",cam::filePreview);}
         if(lastRecords!=cam::recordCount){lastRecords=cam::recordCount; for(unsigned i=0;i<lastRecords;i++){char name[12]="record00";name[6]=(char)('0'+i/10);name[7]=(char)('0'+i%10);setString(name,cam::records[i].name);}set("recordCount",lastRecords);}
-        set("codec",cam::videoCodec);set("setupCode",cam::setupCode);set("playCode",cam::playCode);set("rtpProof",cam::rtpProof);set("sessionError",cam::sessionError);set("streamStage",cam::streamStage);
+        set("codec",cam::videoCodec);set("setupCode",cam::setupCode);set("playCode",cam::playCode);set("rtpProof",cam::rtpProof);set("sessionError",cam::sessionError);set("streamStage",cam::streamStage);set("firstPlayCode",cam::firstPlayCode);set("playAttempt",cam::playCount?cam::playAttempt+1:0);set("playCount",cam::playCount);if(streamRevision!=cam::streamRevision){streamRevision=cam::streamRevision;setString("playTarget",cam::playCount?cam::playUri[cam::playAttempt]:"");}
     }
     void publishRoute(){
         using namespace routeinfo;
@@ -199,7 +199,7 @@ private:
         if(visible) { view->as<QWindow>()->show(); view->as<QWindow>()->requestActivate(); }
         else view->as<QWindow>()->hide();
     }
-    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; int playPhase=0,playResult=0,playGrant=0,playerIndex=-1;unsigned playSince=0,lastRecords=0,vehicleTicks=0,routeRevision=0;bool vehicleStarted=false; 
+    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; int playPhase=0,playResult=0,playGrant=0,playerIndex=-1;unsigned playSince=0,lastRecords=0,vehicleTicks=0,routeRevision=0,fileRevision=0,streamRevision=0;bool vehicleStarted=false; 
 };
 static void tile_metacall(QObject *o,QMetaObject::Call c,int id,void **a) {
     if(c!=QMetaObject::InvokeMetaMethod) return;
