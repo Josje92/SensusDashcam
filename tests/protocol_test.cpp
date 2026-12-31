@@ -6,12 +6,15 @@
 #include "../src/route_info.h"
 #include "../src/firewall_scope.h"
 int main(){
-    assert(fwscope::allowed(0xc0a801feu,80,6,true));
-    assert(fwscope::allowed(0xc0a801feu,554,6,true));
-    assert(!fwscope::allowed(0xc0a801feu,443,6,true));
-    assert(!fwscope::allowed(0xc0a801feu,80,17,true));
-    assert(!fwscope::allowed(0xc0a80101u,80,6,true));
-    assert(!fwscope::allowed(0xc0a801feu,80,6,false));
+    assert(fwscope::allowed(0xc0a801feu,80,6));
+    assert(fwscope::allowed(0xc0a801feu,554,6));
+    assert(!fwscope::allowed(0xc0a801feu,443,6));
+    assert(!fwscope::allowed(0xc0a801feu,80,17));
+    assert(!fwscope::allowed(0xc0a80101u,80,6));
+    for(unsigned port=0;port<=65535;port++)assert(fwscope::allowed(0xc0a801feu,port,6)==(port==80||port==554));
+    assert(!fwscope::allowed(0,80,6));
+    assert(!fwscope::allowed(0xffffffffu,554,6));
+    assert(!fwscope::allowed(0xc0a801feu,554,17));
     cam::U ip=0;
     assert(cam::parseIp("192.168.169.1",ip)&&ip==0xc0a8a901u&&cam::privateIp(ip));
     assert(cam::parseIp("172.31.0.1",ip)&&cam::privateIp(ip));

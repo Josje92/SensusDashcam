@@ -78,7 +78,7 @@ Item {
  property int codec: 0; property int setupCode: 0; property int playCode: 0
  property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
  function permission(g,d) {
-   if(scopedTest) return "Scoped WFP ("+fwVerified+"/2 verified)"
+   if(scopedTest) return "Destination WFP ("+fwVerified+"/2 verified)"
    if(!registered) return "Raw socket"
    if(g===1) return "Granted"
    if(g===2) return "Accepted; no callback"
@@ -107,20 +107,21 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.8"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.9"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
        Rectangle {
          width: parent.width; height: 74; radius: 8; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
-         Text { anchors.centerIn: parent; text: "Scoped firewall test · Mangoal"; font.pixelSize: 25; color: "white" }
+         Text { anchors.centerIn: parent; text: "Destination firewall test · Mangoal"; font.pixelSize: 25; color: "white" }
          MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(8) }
        }
-       Text { width: parent.width; visible: root.fwRuns>0; text: "Firewall: "+(["","Load WFP","Resolve WFP APIs","Get app identity","Open dynamic session","Add sublayer","Add HTTP rule","Verify HTTP rule","Add RTSP rule","Verify RTSP rule","Both rules verified"][root.fwStage]||"Unknown")+" · "+root.fwVerified+"/2 verified"+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+"\n"+(root.fwActive?(root.fwCloseCode?"Cleanup failed; retrying (0x"+(root.fwCloseCode>>>0).toString(16)+")":"Temporary session open"):"No active rule session"); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; text: "Temporary permission for all IHU apps to 192.168.1.254 TCP 80/554 only. Ends after test, stop, or leaving view (60 s probe limit)."; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: parent.width; visible: root.fwRuns>0; text: "Firewall: "+(["","Load WFP","Resolve WFP APIs","Destination scope","Open dynamic session","Add sublayer","Add HTTP rule","Verify HTTP rule","Add RTSP rule","Verify RTSP rule","Both rules verified"][root.fwStage]||"Unknown")+" · "+root.fwVerified+"/2 verified"+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+"\n"+(root.fwActive?(root.fwCloseCode?"Cleanup failed; retrying (0x"+(root.fwCloseCode>>>0).toString(16)+")":"Temporary session open"):"No active rule session"); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 22; wrapMode: Text.WordWrap }
        Column {
          width: parent.width; spacing: 3; visible: root.fwApiChecked===1
          Text { width: parent.width; text: (root.fwApiMask & 15)===15?"Homebrew base APIs: 4/4 available":"Homebrew base APIs: one or more missing"; color: (root.fwApiMask & 15)===15?"#72d7a4":"#e8bc78"; font.pixelSize: 22; wrapMode: Text.WordWrap }
          Repeater {
            model: ["FwpmEngineOpen0","FwpmEngineClose0","FwpmSubLayerAdd0","FwpmFilterAdd0","FwpmFilterGetById0","FwpmGetAppIdFromFileName0","FwpmFreeMemory0"]
-           Text { width: panel.width; text: ((root.fwApiMask & (1<<index))?"OK   ":"MISSING   ")+modelData; color: (root.fwApiMask & (1<<index))?"#b1c8d8":"#e8bc78"; font.pixelSize: 18; wrapMode: Text.WordWrap }
+           Text { width: panel.width; text: ((root.fwApiMask & (1<<index))?"OK   ":index===5?"OPTIONAL / absent   ":"MISSING   ")+modelData; color: ((root.fwApiMask & (1<<index))||index===5)?"#b1c8d8":"#e8bc78"; font.pixelSize: 18; wrapMode: Text.WordWrap }
          }
        }
        Rectangle {
