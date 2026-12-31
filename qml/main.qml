@@ -46,6 +46,8 @@ Item {
  function attemptsLabel(n,e) { return " · "+n+" attempt(s)"+(e?" · first error "+e:"") }
  property int vehicleRegistered: 0; property int vehicleLevel: -1; property int vehicleRestricted: -1; property int vehicleAllowed: -1
  property int vehicleEvents: 0; property int vehicleAge: -1; property int vehicleAttempts: 0
+ property int vehicleOther: 0; property int vehicleGone: 0; property int vehicleSlot: -1; property int vehicleWorker: 0
+ property int playerTest: 0
  property bool showDiagnostics: false
  property int playerPhase: 0; property int playerResult: 0; property int playerGrant: 0
  property string mediaUrl: ""; property string lastPlayerStatus: ""; property string playerBackend: "Not tested"
@@ -117,7 +119,7 @@ Item {
        Row {
          width: panel.width; spacing: 12
          Text { text: "Dashcam"; font.pixelSize: 34; font.bold: true; color: "white" }
-         Text { text: "0.1.13"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
+         Text { text: "0.1.14"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
        }
        Text { width: panel.width; text: "Parked only · Connect Sensus to Mangoal Wi-Fi."; font.pixelSize: 20; wrapMode: Text.WordWrap; color: "#b1c8d8" }
        Row {
@@ -135,22 +137,22 @@ Item {
        }
        Text { width: panel.width; text: root.vehicleAllowed===1?"Vehicle: parked signal confirmed":root.vehicleAllowed===0?"Vehicle: video restricted":"Vehicle: no recent parked signal"; color: root.vehicleAllowed===1?"#72d7a4":"#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
-         width: panel.width; height: root.playerPhase===2&&root.vehicleAllowed===1?Math.round(width*0.5625):76
+         width: panel.width; height: root.playerPhase===2&&root.playerTest===0&&root.vehicleAllowed===1?Math.round(width*0.5625):76
          visible: root.playerPhase!==0; color: "#080e13"; radius: 6; clip: true
-         Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===1; text: "Waiting for a confirmed parked signal…"; color: "#e8bc78"; font.pixelSize: 21; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
+         Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===1 || root.playerTest===1; text: root.playerTest===1?"Silent media test · no picture or audio":"Waiting for a confirmed parked signal…"; color: "#e8bc78"; font.pixelSize: 21; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
          Loader {
-           id: playerLoader; anchors.fill: parent; active: root.playerPhase===2 && root.full===1 && root.vehicleAllowed===1; source: active?"Player.qml":""
+           id: playerLoader; anchors.fill: parent; active: root.playerPhase===2 && root.full===1 && (root.playerTest===1 || root.vehicleAllowed===1); source: active?(root.playerTest===1?"SilentTest.qml":"Player.qml"):""
            onStatusChanged: {
-             if(status===Loader.Ready) root.playerBackend="Qt Multimedia loaded"
+             if(status===Loader.Ready) root.playerBackend=root.playerTest===1?"Qt media test (no video output)":"Qt Multimedia loaded"
              else if(status===Loader.Error) { root.playerBackend="Qt Multimedia failed to load"; errorStop.start() }
            }
          }
-         Binding { target: playerLoader.item; property: "mediaUrl"; value: root.playerPhase===2 && root.vehicleAllowed===1 && root.full===1 ? root.mediaUrl:""; when: playerLoader.status===Loader.Ready }
-         Binding { target: playerLoader.item; property: "allowed"; value: root.playerPhase===2 && root.vehicleAllowed===1 && root.full===1; when: playerLoader.status===Loader.Ready }
+         Binding { target: playerLoader.item; property: "mediaUrl"; value: root.playerPhase===2 && (root.playerTest===1 || root.vehicleAllowed===1) && root.full===1 ? root.mediaUrl:""; when: playerLoader.status===Loader.Ready }
+         Binding { target: playerLoader.item; property: "allowed"; value: root.playerPhase===2 && (root.playerTest===1 || root.vehicleAllowed===1) && root.full===1; when: playerLoader.status===Loader.Ready }
          Timer { id: errorStop; interval: 1; onTriggered: root.command(6) }
          Timer { running: root.playerPhase===2 && playerLoader.status===Loader.Ready; interval: 300; repeat: true; onTriggered: if(playerLoader.item) root.lastPlayerStatus=playerLoader.item.info }
        }
-       Text { width: panel.width; visible: root.playerPhase!==0 || root.playerResult!==0; text: root.playerPhase===1?"Video remains locked while the vehicle status is unknown.":(root.playerPhase===2?root.playerBackend+" · temporary camera access\n"+root.lastPlayerStatus:root.playerMessage()); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: panel.width; visible: root.playerPhase!==0 || root.playerResult!==0; text: root.playerPhase===1?(root.playerTest===1?"Preparing test…":"Video remains locked while the vehicle status is unknown."):(root.playerPhase===2?root.playerBackend+" · temporary camera access\n"+root.lastPlayerStatus:root.playerMessage()+(root.playerTest===1&&root.lastPlayerStatus.length?"\n"+root.lastPlayerStatus:"")); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
          width: panel.width; height: 60; radius: 8; color: "#9c5145"; visible: root.playerPhase!==0 || root.networkBusy
          Text { anchors.centerIn: parent; text: root.playerPhase!==0?"Stop playback":"Stop test"; font.pixelSize: 23; color: "white" }
@@ -180,12 +182,26 @@ Item {
        }
        Column {
          width: panel.width; spacing: 10; visible: root.showDiagnostics
-         Text { width: parent.width; text: "Vehicle callback: "+(root.vehicleRegistered===1?"registered":root.vehicleRegistered===-1?"failed":"not registered")+" · attempts "+root.vehicleAttempts+" · events "+root.vehicleEvents+"\nLevel "+root.vehicleLevel+" · Restriction "+root.vehicleRestricted+" · Last event "+(root.vehicleAge<0?"never":Math.floor(root.vehicleAge/1000)+" s ago"); color: "#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+         Text { width: parent.width; text: "Vehicle callback: "+(root.vehicleRegistered===1?"registered":root.vehicleRegistered===-1?"failed":"not registered")+" · attempts "+root.vehicleAttempts+" · events "+root.vehicleEvents+" · other "+root.vehicleOther+" · gone "+root.vehicleGone+"\nWorker "+(root.vehicleWorker===1?"running":root.vehicleWorker===-1?"failed":"starting")+" · Last slot "+root.vehicleSlot+"\nLevel "+root.vehicleLevel+" · Restriction "+root.vehicleRestricted+" · Last event "+(root.vehicleAge<0?"never":Math.floor(root.vehicleAge/1000)+" s ago"); color: "#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Rectangle {
            width: parent.width; height: 58; radius: 7; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
            Text { anchors.centerIn: parent; text: "Run camera test"; color: "white"; font.pixelSize: 22 }
            MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(8) }
          }
+         Row {
+           width: parent.width; spacing: 8
+           Rectangle {
+             width: (panel.width-8)/2; height: 58; radius: 7; color: "#254965"; opacity: root.busy||root.fwActive?0.5:1
+             Text { anchors.centerIn: parent; text: "Test live media"; color: "white"; font.pixelSize: 21 }
+             MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(9) }
+           }
+           Rectangle {
+             width: (panel.width-8)/2; height: 58; radius: 7; color: "#254965"; opacity: root.busy||root.fwActive||!root.recordCount?0.5:1
+             Text { anchors.centerIn: parent; text: "Test first recording"; color: "white"; font.pixelSize: 21 }
+             MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive&&root.recordCount>0; onClicked: root.command(19) }
+           }
+         }
+         Text { width: parent.width; text: "Silent tests run for 15 s without any video output. Media status and progress indicate backend access, not proven frame rendering."; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "Temporary outbound TCP 80/554 to 192.168.1.254 only. Access closes after test, stop or leaving view."; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "Firewall: "+root.fwVerified+"/2 verified · "+(root.fwActive?"session open":"session closed")+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+(root.fwCloseCode?" · cleanup retry 0x"+(root.fwCloseCode>>>0).toString(16):""); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "HTTP: "+root.result(root.httpCode,root.httpError,1)+"\nRTSP: "+root.result(root.rtspCode,root.rtspError,2)+"\nNovatek: "+root.result(root.versionCode,root.versionError,4)+"\nSDP: "+root.result(root.describeCode,root.describeError,8)+"\nFiles: "+root.result(root.fileCode,root.fileError,16)+" · "+root.filePaths+" FPATH tags"; color: "white"; font.pixelSize: 20; wrapMode: Text.WordWrap }

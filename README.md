@@ -2,7 +2,9 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.13-beta (experimental playback)
+## Status: 0.1.14-beta (experimental playback)
+
+- Native vehicle listener starts on a dedicated worker at app startup, retries failed registration, and records callback slot counts. Silent live and first-recording media tests exercise Qt Multimedia without a video output or audio. A detected track and advancing position are not proof that frames have decoded or rendered. Picture still requires a recent unrestricted vehicle event. Both tests retain the temporary destination restrictions and 15-second limit.
 
 - Main view: Live View, Recordings, four-column text tiles and one collapsed diagnostic panel. The experimental player now uses the same verified temporary destination-scoped TCP access as recording discovery, only after a recent unrestricted level-0 event. Failed callback registration is retried in fullscreen; event count and freshness are visible. A successful registration is not itself proof of a parked vehicle. If the callback never supplies a current signal, playback remains locked. Native playback remains unverified on hardware.
 
