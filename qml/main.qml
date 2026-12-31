@@ -18,7 +18,7 @@ Item {
  property int blocked: 0; property int probeConnected: -1; property int taps: 0
  property int sent: -1
  property int registered: 0
- property int scopedTest: 0; property int fwRuns: 0; property int fwStage: 0; property int fwCode: 0; property int fwVerified: 0; property int fwActive: 0; property int fwCloseCode: 0; property int fwApiMask: 0; property int fwApiChecked: 0
+ property int scopedTest: 0; property int fwRuns: 0; property int fwStage: 0; property int fwCode: 0; property int fwVerified: 0; property int fwActive: 0; property int fwCloseCode: 0; property int fwApiMask: 0; property int fwApiChecked: 0; property int fwReadbackMethod: 0; property int fwKeyCode: 0; property int fwIdCode: 0; property int fwAdded: 0; property int fwIdLow: 0; property int fwIdHigh: 0
  property int grant0: 0; property int grant1: 0; property int grant2: 0; property int grant3: 0
  property int detail0: 0; property int detail1: 0; property int detail2: 0; property int detail3: 0
  property int stage0: 0; property int stage1: 0; property int stage2: 0; property int stage3: 0
@@ -107,7 +107,7 @@ Item {
      anchors.fill: parent; visible: root.full===1; clip: true; contentWidth: width; contentHeight: panel.height+40
      Column {
        id: panel; x: 24; y: 20; width: parent.width-48; spacing: 14
-       Text { text: "Dashcam · 0.1.9"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Text { text: "Dashcam · 0.1.10"; font.pixelSize: 34; font.bold: true; color: "white" }
        Text { width: parent.width; text: "Parked only • Connect Sensus to dashcam Wi-Fi and close phone app. The combined diagnostics can take up to 2 minutes."; font.pixelSize: 23; wrapMode: Text.WordWrap; color: "#d1d9e0" }
        Rectangle {
          width: parent.width; height: 74; radius: 8; color: "#245143"; opacity: root.busy||root.fwActive?0.5:1
@@ -116,12 +116,13 @@ Item {
        }
        Text { width: parent.width; text: "Temporary permission for all IHU apps to 192.168.1.254 TCP 80/554 only. Ends after test, stop, or leaving view (60 s probe limit)."; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Text { width: parent.width; visible: root.fwRuns>0; text: "Firewall: "+(["","Load WFP","Resolve WFP APIs","Destination scope","Open dynamic session","Add sublayer","Add HTTP rule","Verify HTTP rule","Add RTSP rule","Verify RTSP rule","Both rules verified"][root.fwStage]||"Unknown")+" · "+root.fwVerified+"/2 verified"+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+"\n"+(root.fwActive?(root.fwCloseCode?"Cleanup failed; retrying (0x"+(root.fwCloseCode>>>0).toString(16)+")":"Temporary session open"):"No active rule session"); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 22; wrapMode: Text.WordWrap }
+       Text { width: parent.width; visible: root.fwAdded>0; text: "Added: "+root.fwAdded+"/2 · Last ID: "+(root.fwIdHigh>>>0).toString(16)+":"+(root.fwIdLow>>>0).toString(16)+" · Readback: "+(root.fwReadbackMethod===1?"GUID":root.fwReadbackMethod===2?"numeric ID":"none")+(root.fwKeyCode?" · GUID error 0x"+(root.fwKeyCode>>>0).toString(16):"")+(root.fwIdCode?" · ID error 0x"+(root.fwIdCode>>>0).toString(16):""); color: "#b1c8d8"; font.pixelSize: 21; wrapMode: Text.WordWrap }
        Column {
          width: parent.width; spacing: 3; visible: root.fwApiChecked===1
          Text { width: parent.width; text: (root.fwApiMask & 15)===15?"Homebrew base APIs: 4/4 available":"Homebrew base APIs: one or more missing"; color: (root.fwApiMask & 15)===15?"#72d7a4":"#e8bc78"; font.pixelSize: 22; wrapMode: Text.WordWrap }
          Repeater {
-           model: ["FwpmEngineOpen0","FwpmEngineClose0","FwpmSubLayerAdd0","FwpmFilterAdd0","FwpmFilterGetById0","FwpmGetAppIdFromFileName0","FwpmFreeMemory0"]
-           Text { width: panel.width; text: ((root.fwApiMask & (1<<index))?"OK   ":index===5?"OPTIONAL / absent   ":"MISSING   ")+modelData; color: ((root.fwApiMask & (1<<index))||index===5)?"#b1c8d8":"#e8bc78"; font.pixelSize: 18; wrapMode: Text.WordWrap }
+           model: ["FwpmEngineOpen0","FwpmEngineClose0","FwpmSubLayerAdd0","FwpmFilterAdd0","FwpmFilterGetById0","FwpmGetAppIdFromFileName0","FwpmFreeMemory0","FwpmFilterGetByKey0"]
+           Text { width: panel.width; text: ((root.fwApiMask & (1<<index))?"OK   ":(index===5||index===4||index===7)?"OPTIONAL / absent   ":"MISSING   ")+modelData; color: ((root.fwApiMask & (1<<index))||index===5||index===4||index===7)?"#b1c8d8":"#e8bc78"; font.pixelSize: 18; wrapMode: Text.WordWrap }
          }
        }
        Rectangle {
