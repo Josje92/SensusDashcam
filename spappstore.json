@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.11-beta",
-      "versionCode": 12,
-      "summary": "Verified camera access, RTSP control targets and recording XML diagnostics.",
+      "version": "0.1.12-beta",
+      "versionCode": 13,
+      "summary": "Mangoal TS recording lists and early RTP diagnostics.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.11-beta.zip",
-      "size": 64451,
-      "sha256": "3a0ba1ebc2384e05375baebe3024f6f614bd163ab005fa991b3498b83e985c73",
+      "url": "packages/0x000000F7-0.1.12-beta.zip",
+      "size": 65145,
+      "sha256": "4f46093c20bdc6a909459f83c99b635782de8133a8ba4f816ff2abb5e3de5a17",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.11-beta",
+          "versionCode": 12,
+          "url": "packages/0x000000F7-0.1.11-beta.zip",
+          "size": 64451,
+          "sha256": "3a0ba1ebc2384e05375baebe3024f6f614bd163ab005fa991b3498b83e985c73",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.10-beta",
           "versionCode": 11,
