@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.10-beta",
-      "versionCode": 11,
-      "summary": "Destination-only WFP diagnostics with GUID readback.",
+      "version": "0.1.11-beta",
+      "versionCode": 12,
+      "summary": "Verified camera access, RTSP control targets and recording XML diagnostics.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.10-beta.zip",
-      "size": 62506,
-      "sha256": "c09e482a066e853d6a41f2f67023c713844749fc7d74fd4294ff085ce5a60fc7",
+      "url": "packages/0x000000F7-0.1.11-beta.zip",
+      "size": 64451,
+      "sha256": "3a0ba1ebc2384e05375baebe3024f6f614bd163ab005fa991b3498b83e985c73",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.10-beta",
+          "versionCode": 11,
+          "url": "packages/0x000000F7-0.1.10-beta.zip",
+          "size": 62506,
+          "sha256": "c09e482a066e853d6a41f2f67023c713844749fc7d74fd4294ff085ce5a60fc7",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.9-beta",
           "versionCode": 10,
