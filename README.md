@@ -2,7 +2,7 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.7-beta (experimental playback)
+## Status: 0.1.8-beta (experimental playback)
 
 - Manual connection through normal Sensus Wi-Fi settings.
 - Read-only Network topology snapshot using Windows CE GetIpAddrTable, GetBestRoute and GetBestInterface (when exported). Shows IHU interface addresses, selected route and next hop toward the dashcam. This does not inspect VCM routing or change any routes/firewall settings; source candidate is inferred from interface index.
@@ -14,7 +14,7 @@ Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mango
 - Optional, isolated Qt Multimedia player test for the live RTSP URL and direct HTTP recording URLs. The installed Qt backend and codec support are unverified. If the optional module is missing, the native diagnostic page stays available. This is not the Plex FFmpeg decoder.
 - Recordings: read-only GET command 3015, bounded 64 KiB response, at most 24 validated MP4/MOV/AVI paths. Some firmware only lists files in playback mode; the app does not change mode or stop recording.
 - Vehicle signal callback ABI from aaayd Plex 1.0.1 (GPL-3.0). Unknown or expired vehicle state denies picture and playback; only a recent Sensus level-0 unrestricted event permits a short test, and losing it stops playback. Hardware semantics and availability need verification. Always park the vehicle.
-- Explicit Scoped firewall test: a dynamic, outbound IPv4 WFP session with precisely two app-identity + destination + TCP + port filters (192.168.1.254:80 and :554), based on Homebrew's WFP mechanism. Both must be read back and verified before probing. No broader fallback if the APIs or conditions are unavailable. Closes automatically on completion, stop, view change or 60-second timeout; failed close is reported and retried. No permanent firewall changes, Wi-Fi controls, telemetry, autostart, or DIM integration. Hardware support for app-scoped rules is unverified. The existing playback safety gate is unchanged.
+- Explicit Scoped firewall test: a dynamic, outbound IPv4 WFP session with precisely two app-identity + destination + TCP + port filters (192.168.1.254:80 and :554), based on Homebrew's WFP mechanism. All seven required exports are inventoried and reported individually; the first four are the base exports used in Homebrew. Both rules must be read back and verified before probing. No broader fallback if the APIs or conditions are unavailable. Closes automatically on completion, stop, view change or 60-second timeout; failed close is reported and retried. No permanent firewall changes, Wi-Fi controls, telemetry, autostart, or DIM integration. Hardware support for app-scoped rules is unverified. The existing playback safety gate is unchanged.
 - On one Mangoal Model A in a Volvo V60, both the version endpoint and RTSP DESCRIBE returned 200 with matching XML and video SDP. This does not yet prove video transport. The [Frogdash documentation](https://github.com/averyizatt/frogdash/blob/main/docs/dashcam.md) is a lead, not proof.
 
 Only operate while parked. This build has not yet been tested on hardware. Unofficial software can damage the head unit. Do not install on IHU 3.0 or 3.1.

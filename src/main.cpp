@@ -155,7 +155,7 @@ private:
         set("localIp",(int)cam::chosenLocal);set("targetIp",(int)cam::testedTarget);
         set("tcpMask",cam::tcp[0]+2*cam::tcp[1]+4*cam::tcp[2]+8*cam::tcp[3]+16*cam::tcp[4]);
         set("step",cam::which);
-        set("registered",cam::usePermit);set("scopedTest",cam::lastScoped);set("fwRuns",fw::runs);set("fwStage",fw::stage);set("fwCode",fw::code);set("fwVerified",fw::verified);set("fwActive",fw::eng?1:0);set("fwCloseCode",fw::closeCode);
+        set("registered",cam::usePermit);set("scopedTest",cam::lastScoped);set("fwRuns",fw::runs);set("fwStage",fw::stage);set("fwCode",fw::code);set("fwVerified",fw::verified);set("fwActive",fw::eng?1:0);set("fwCloseCode",fw::closeCode);set("fwApiMask",fw::apiMask);set("fwApiChecked",fw::apiChecked);
         const char *g[]={"grant0","grant1","grant2","grant3"};
         const char *d[]={"detail0","detail1","detail2","detail3"};
         const char *s[]={"stage0","stage1","stage2","stage3"};

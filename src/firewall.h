@@ -29,7 +29,7 @@ static U (*addFilter)(HANDLE,const Filter*,void*,void*);
 static U (*getFilter)(HANDLE,unsigned long long,Filter**);
 static U (*appId)(const wchar_t*,Blob**);
 static void (*freeMemory)(void**);
-static U stage,code,verified,closeCode,runs,closeAt;
+static U stage,code,verified,closeCode,runs,closeAt,apiMask,apiChecked;
 static bool equal(const Guid& a,const Guid& b){return !memcmp(&a,&b,sizeof a);}
 static bool sameBlob(const Blob *a,const Blob *b){return a&&b&&a->size&&a->size==b->size&&a->data&&b->data&&!memcmp(a->data,b->data,a->size);}
 static bool verify(const Filter *f,const Blob *id,U p){
@@ -56,7 +56,7 @@ static void cleanup(){if(eng&&GetTickCount()-closeAt>=1000)close();}
 static bool fail(U e){code=e;close();return false;}
 static bool start(){
     if(eng)return false;
-    ++runs;stage=1;code=verified=closeCode=0;
+    ++runs;stage=1;code=verified=closeCode=apiMask=apiChecked=0;
     if(!lib)lib=LoadLibraryW(L"fwpuclnt.dll");
     if(!lib)return fail(GetLastError());
     const struct {void **p; const wchar_t *n;} symbols[]={
@@ -65,7 +65,13 @@ static bool start(){
         {(void**)&getFilter,L"FwpmFilterGetById0"},{(void**)&appId,L"FwpmGetAppIdFromFileName0"},
         {(void**)&freeMemory,L"FwpmFreeMemory0"}};
     stage=2;
-    for(auto &s:symbols)if(!(*s.p=GetProcAddressW(lib,s.n)))return fail(127);
+    // Inventory all exports before touching WFP; do not broaden the rule if any are absent.
+    for(U i=0;i<sizeof symbols/sizeof *symbols;i++){
+        const auto &s=symbols[i];
+        if((*s.p=GetProcAddressW(lib,s.n)))apiMask|=1u<<i;
+    }
+    apiChecked=1;
+    if(apiMask!=127)return fail(127);
     stage=3;wchar_t path[260];U n=GetModuleFileNameW(0,path,260);Blob *id=0;
     if(!n||n>=260)return fail(122);
     U r=appId(path,&id);if(r||!id||!id->size||!id->data){if(id)freeMemory((void**)&id);return fail(r?r:13);}
