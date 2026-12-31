@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.13-beta",
-      "versionCode": 14,
-      "summary": "Mangoal recording tiles, compact diagnostics and scoped playback.",
+      "version": "0.1.14-beta",
+      "versionCode": 15,
+      "summary": "Mangoal native vehicle listener and silent media tests.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.13-beta.zip",
-      "size": 63849,
-      "sha256": "0d2c66547014bd2fffc8240d11ea1c4343618af5b5d256a20c640461a7d06323",
+      "url": "packages/0x000000F7-0.1.14-beta.zip",
+      "size": 65366,
+      "sha256": "3587b160d616c479290429982a1342b687863812729a44a00e60c1030d71a4ce",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.13-beta",
+          "versionCode": 14,
+          "url": "packages/0x000000F7-0.1.13-beta.zip",
+          "size": 63849,
+          "sha256": "0d2c66547014bd2fffc8240d11ea1c4343618af5b5d256a20c640461a7d06323",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.12-beta",
           "versionCode": 13,
@@ -123,16 +133,6 @@
           "url": "packages/0x000000F7-0.1.2-beta.zip",
           "size": 44552,
           "sha256": "7e816131985278c6fa6dc2757ef8ecd09af715913d0da1aaa694550eb67330ce",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.1.1-beta",
-          "versionCode": 2,
-          "url": "packages/0x000000F7-0.1.1-beta.zip",
-          "size": 42550,
-          "sha256": "9c215a8e4e856afa934ade829fc9d97d36be3629789e1dcf294d335282acd0cc",
           "ihu": [
             "3.2"
           ]
