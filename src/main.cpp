@@ -96,9 +96,11 @@ public:
         if(what==3 && !cam::active() && !playPhase) cam::startKnown(false);
         if(what==0) {if(playPhase)stopPlayer(1);else cam::stop(6);}
         if(what==4 && !cam::active()&&!playPhase)startPlayer(-1);
+        if(what==20 && !cam::active()&&!playPhase&&manualEligible())startPlayer(-1,false,true);
         if(what==5 && !cam::active()&&!playPhase)cam::startScoped(true);
         if(what==6 && playPhase)stopPlayer(5);
         if(what>=100&&what<100+(int)cam::recordCount&&!cam::active()&&!playPhase)startPlayer(what-100);
+        if(what>=200&&what<200+(int)cam::recordCount&&!cam::active()&&!playPhase&&manualEligible())startPlayer(what-200,false,true);
         if(what==1 && !cam::active()&&!playPhase) cam::survey();
         if(what==7 && !cam::active()&&!playPhase) routeinfo::capture();
         if(what>=10 && what<18 && !cam::active()&&!playPhase) cam::start((unsigned)(what-10));
@@ -117,7 +119,11 @@ protected:
     }
 private:
     // The player is loaded separately; unavailable Multimedia plugin never breaks the diagnostic UI.
-    void startPlayer(int n,bool test=false){
+    // Temporary, explicit stationary confirmation only if no vehicle status or disconnect event has ever arrived.
+    bool manualEligible(){return vehicle::state()==-1&&vehicle::events()==0&&__atomic_load_n(&vehicle::goneCount,__ATOMIC_ACQUIRE)==0;}
+    bool pictureAllowed(){return vehicle::state()==1||(playManual&&manualEligible());}
+    void startPlayer(int n,bool test=false,bool manual=false){
+        playManual=manual&&!test;
         playTest=test;set("playerTest",playTest?1:0);
         playerIndex=n;playPhase=1;playResult=0;playGrant=0;playSince=GetTickCount();
         setString("lastPlayerStatus","");setString("playerBackend",test?"Preparing silent media test":"Waiting for vehicle status");
@@ -128,18 +134,18 @@ private:
     }
     void stopPlayer(int reason){
         // Clear all UI picture permission before closing the temporary destination session.
-        set("vehicleAllowed",0);set("playerPhase",0);
-        playPhase=0;playResult=reason;if(playerWfp){fw::close();playerWfp=false;}playGrant=0;
+        set("pictureAllowed",0);set("playerPhase",0);
+        playPhase=0;playManual=false;playResult=reason;if(playerWfp){fw::close();playerWfp=false;}playGrant=0;
     }
     void tickPlayer(){
         int v=vehicle::state();
         if(last.state!=FULL||!shown||(!playTest&&v==0)){stopPlayer(3);return;}
-        if(playPhase==2&&!playTest&&v!=1){stopPlayer(3);return;}
+        if(playPhase==2&&!playTest&&!pictureAllowed()){stopPlayer(3);return;}
         if(GetTickCount()-playSince>=(playPhase==2?15000u:20000u)){stopPlayer(playPhase==1?7:4);return;}
-        if((!playTest&&v!=1)||playPhase!=1)return;
+        if((!playTest&&!pictureAllowed())||playPhase!=1)return;
         if(!fw::start()){stopPlayer(6);return;}
         playerWfp=true;playGrant=1;
-        if((!playTest&&vehicle::state()!=1)||last.state!=FULL||!shown){stopPlayer(3);return;}
+        if((!playTest&&!pictureAllowed())||last.state!=FULL||!shown){stopPlayer(3);return;}
         setString("playerBackend","Loading Qt Multimedia");
         playPhase=2;playSince=GetTickCount();
     }
@@ -170,7 +176,7 @@ private:
         for(unsigned i=0;i<5;i++){set(att[i],cam::attempts[i]);set(first[i],cam::firstError[i]);}
         set("fileGrantDetail",cam::grantDetail[4]);
         set("vehicleEvents",vehicle::events());set("vehicleAge",vehicle::age());set("vehicleAttempts",__atomic_load_n(&vehicle::attempts,__ATOMIC_ACQUIRE));set("vehicleRegistered",__atomic_load_n(&vehicle::registered,__ATOMIC_ACQUIRE));set("vehicleLevel",__atomic_load_n(&vehicle::level,__ATOMIC_ACQUIRE));set("vehicleRestricted",__atomic_load_n(&vehicle::restricted,__ATOMIC_ACQUIRE));set("vehicleOther",__atomic_load_n(&vehicle::otherCount,__ATOMIC_ACQUIRE));set("vehicleGone",__atomic_load_n(&vehicle::goneCount,__ATOMIC_ACQUIRE));set("vehicleSlot",__atomic_load_n(&vehicle::lastSlot,__ATOMIC_ACQUIRE));set("vehicleWorker",__atomic_load_n(&vehicle::workerState,__ATOMIC_ACQUIRE));set("vehicleAllowed",vehicle::state());
-        set("playerPhase",playPhase);set("playerResult",playResult);set("playerGrant",playGrant);
+        set("pictureAllowed",playPhase==2&&!playTest&&pictureAllowed()?1:0);set("playerManual",playManual?1:0);set("playerPhase",playPhase);set("playerResult",playResult);set("playerGrant",playGrant);
         set("fileCode",cam::codes[4]);set("fileError",cam::errors[4]);set("fileState",cam::fileState);set("fileStatus",cam::fileStatus);set("fileGrant",cam::grant[4]);set("fileBytes",cam::fileBytes);set("filePaths",cam::filePaths);if(fileRevision!=cam::fileRevision){fileRevision=cam::fileRevision;setString("filePreview",cam::filePreview);}
         if(lastRecords!=cam::recordCount||lastRecordRevision!=cam::fileRevision){lastRecordRevision=cam::fileRevision;lastRecords=cam::recordCount; for(unsigned i=0;i<lastRecords;i++){char name[12]="record00";name[6]=(char)('0'+i/10);name[7]=(char)('0'+i%10);setString(name,cam::records[i].name);}set("recordCount",lastRecords);}
         set("codec",cam::videoCodec);set("setupCode",cam::setupCode);set("playCode",cam::playCode);set("rtpProof",cam::rtpProof);set("sessionError",cam::sessionError);set("streamStage",cam::streamStage);set("firstPlayCode",cam::firstPlayCode);set("playEarlyRtp",cam::playEarlyRtp);set("playAttempt",cam::playCount?cam::playAttempt+1:0);set("playCount",cam::playCount);if(streamRevision!=cam::streamRevision){streamRevision=cam::streamRevision;setString("playTarget",cam::playCount?cam::playUri[cam::playAttempt]:"");setString("playPrefix",cam::playPrefix);}
@@ -203,7 +209,7 @@ private:
         if(visible) { view->as<QWindow>()->show(); view->as<QWindow>()->requestActivate(); }
         else view->as<QWindow>()->hide();
     }
-    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; int playPhase=0,playResult=0,playGrant=0,playerIndex=-1;unsigned playSince=0,lastRecords=0,lastRecordRevision=0,routeRevision=0,fileRevision=0,streamRevision=0;bool playerWfp=false,playTest=false; 
+    QQuickView *view; Layout last; bool shown; int described,settle; int ack=0,lastCommand=-1,blocked=0; int playPhase=0,playResult=0,playGrant=0,playerIndex=-1;unsigned playSince=0,lastRecords=0,lastRecordRevision=0,routeRevision=0,fileRevision=0,streamRevision=0;bool playerWfp=false,playTest=false,playManual=false; 
 };
 static void tile_metacall(QObject *o,QMetaObject::Call c,int id,void **a) {
     if(c!=QMetaObject::InvokeMetaMethod) return;

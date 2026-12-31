@@ -47,7 +47,14 @@ Item {
  property int vehicleRegistered: 0; property int vehicleLevel: -1; property int vehicleRestricted: -1; property int vehicleAllowed: -1
  property int vehicleEvents: 0; property int vehicleAge: -1; property int vehicleAttempts: 0
  property int vehicleOther: 0; property int vehicleGone: 0; property int vehicleSlot: -1; property int vehicleWorker: 0
- property int playerTest: 0
+ property int playerTest: 0; property int playerManual: 0; property int pictureAllowed: 0
+ property int pendingPlayback: -1
+ onFullChanged: if(full!==1) pendingPlayback=-1
+ onVehicleAllowedChanged: if(vehicleAllowed!==-1) pendingPlayback=-1
+ onVehicleEventsChanged: if(vehicleEvents!==0) pendingPlayback=-1
+ onVehicleGoneChanged: if(vehicleGone!==0) pendingPlayback=-1
+ function requestPlayback(n) { if(vehicleAllowed===-1&&vehicleEvents===0&&vehicleGone===0) pendingPlayback=n; else command(n) }
+ function confirmParked() { var n=pendingPlayback; pendingPlayback=-1; if(full===1&&vehicleAllowed===-1&&vehicleEvents===0&&vehicleGone===0&&!busy&&!fwActive) command(n===4?20:n+100) }
  property bool showDiagnostics: false
  property int playerPhase: 0; property int playerResult: 0; property int playerGrant: 0
  property string mediaUrl: ""; property string lastPlayerStatus: ""; property string playerBackend: "Not tested"
@@ -119,7 +126,7 @@ Item {
        Row {
          width: panel.width; spacing: 12
          Text { text: "Dashcam"; font.pixelSize: 34; font.bold: true; color: "white" }
-         Text { text: "0.1.14"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
+         Text { text: "0.1.15"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
        }
        Text { width: panel.width; text: "Parked only · Connect Sensus to Mangoal Wi-Fi."; font.pixelSize: 20; wrapMode: Text.WordWrap; color: "#b1c8d8" }
        Row {
@@ -127,7 +134,7 @@ Item {
          Rectangle {
            width: (panel.width-10)/2; height: 72; radius: 8; color: "#24776c"; opacity: root.busy||root.fwActive?0.5:1
            Text { anchors.centerIn: parent; text: "Live View"; font.pixelSize: 26; color: "white" }
-           MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(4) }
+           MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.requestPlayback(4) }
          }
          Rectangle {
            width: (panel.width-10)/2; height: 72; radius: 8; color: "#336b9e"; opacity: root.busy||root.fwActive?0.5:1
@@ -135,20 +142,20 @@ Item {
            MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(5) }
          }
        }
-       Text { width: panel.width; text: root.vehicleAllowed===1?"Vehicle: parked signal confirmed":root.vehicleAllowed===0?"Vehicle: video restricted":"Vehicle: no recent parked signal"; color: root.vehicleAllowed===1?"#72d7a4":"#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: panel.width; text: root.vehicleAllowed===1?"Vehicle: parked signal confirmed":root.vehicleAllowed===0?"Vehicle: video restricted":root.playerManual===1?"Vehicle: parked confirmed for this test":"Vehicle: no recent parked signal"; color: root.vehicleAllowed===1?"#72d7a4":"#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
-         width: panel.width; height: root.playerPhase===2&&root.playerTest===0&&root.vehicleAllowed===1?Math.round(width*0.5625):76
+         width: panel.width; height: root.playerPhase===2&&root.playerTest===0&&root.pictureAllowed===1?Math.round(width*0.5625):76
          visible: root.playerPhase!==0; color: "#080e13"; radius: 6; clip: true
          Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===1 || root.playerTest===1; text: root.playerTest===1?"Silent media test · no picture or audio":"Waiting for a confirmed parked signal…"; color: "#e8bc78"; font.pixelSize: 21; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
          Loader {
-           id: playerLoader; anchors.fill: parent; active: root.playerPhase===2 && root.full===1 && (root.playerTest===1 || root.vehicleAllowed===1); source: active?(root.playerTest===1?"SilentTest.qml":"Player.qml"):""
+           id: playerLoader; anchors.fill: parent; active: root.playerPhase===2 && root.full===1 && (root.playerTest===1 || root.pictureAllowed===1); source: active?(root.playerTest===1?"SilentTest.qml":"Player.qml"):""
            onStatusChanged: {
              if(status===Loader.Ready) root.playerBackend=root.playerTest===1?"Qt media test (no video output)":"Qt Multimedia loaded"
              else if(status===Loader.Error) { root.playerBackend="Qt Multimedia failed to load"; errorStop.start() }
            }
          }
-         Binding { target: playerLoader.item; property: "mediaUrl"; value: root.playerPhase===2 && (root.playerTest===1 || root.vehicleAllowed===1) && root.full===1 ? root.mediaUrl:""; when: playerLoader.status===Loader.Ready }
-         Binding { target: playerLoader.item; property: "allowed"; value: root.playerPhase===2 && (root.playerTest===1 || root.vehicleAllowed===1) && root.full===1; when: playerLoader.status===Loader.Ready }
+         Binding { target: playerLoader.item; property: "mediaUrl"; value: root.playerPhase===2 && (root.playerTest===1 || root.pictureAllowed===1) && root.full===1 ? root.mediaUrl:""; when: playerLoader.status===Loader.Ready }
+         Binding { target: playerLoader.item; property: "allowed"; value: root.playerPhase===2 && (root.playerTest===1 || root.pictureAllowed===1) && root.full===1; when: playerLoader.status===Loader.Ready }
          Timer { id: errorStop; interval: 1; onTriggered: root.command(6) }
          Timer { running: root.playerPhase===2 && playerLoader.status===Loader.Ready; interval: 300; repeat: true; onTriggered: if(playerLoader.item) root.lastPlayerStatus=playerLoader.item.info }
        }
@@ -171,7 +178,7 @@ Item {
                Text { width: parent.width; text: root.recordTitle(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAnywhere; color: "white"; font.pixelSize: 19 }
                Text { width: parent.width; text: root.recordSuffix(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; color: "#9eb8ce"; font.pixelSize: 15 }
              }
-             MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(100+index) }
+             MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.requestPlayback(100+index) }
            }
          }
        }
@@ -208,6 +215,27 @@ Item {
          Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP "+(root.setupCode||"—")+" · PLAY "+(root.playCode||"—")+"\n"+(root.rtpProof?"RTP packet received":"RTP packet not confirmed")+" · Stage "+root.streamStage; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Text { width: parent.width; visible: root.playTarget.length>0; text: "PLAY target: "+root.playTarget+"\nResponse prefix: "+root.playPrefix; textFormat: Text.PlainText; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WrapAnywhere }
          Text { width: parent.width; visible: root.lastPlayerStatus.length>0; text: root.lastPlayerStatus; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       }
+     }
+   }
+   Rectangle {
+     anchors.fill: parent; visible: root.full===1&&root.pendingPlayback>=0; color: "#b0000000"; z: 10
+     MouseArea { anchors.fill: parent }
+     Rectangle {
+       anchors.centerIn: parent; width: Math.min(parent.width-52,520); height: 190; radius: 12; color: "#233b4d"
+       Text { anchors.horizontalCenter: parent.horizontalCenter; y: 30; text: "Car parked?"; font.pixelSize: 34; font.bold: true; color: "white" }
+       Row {
+         anchors.horizontalCenter: parent.horizontalCenter; y: 100; spacing: 12
+         Rectangle {
+           width: 200; height: 64; radius: 8; color: "#34516a"
+           Text { anchors.centerIn: parent; text: "Cancel"; font.pixelSize: 25; color: "white" }
+           MouseArea { anchors.fill: parent; onClicked: root.pendingPlayback=-1 }
+         }
+         Rectangle {
+           width: 200; height: 64; radius: 8; color: "#24776c"
+           Text { anchors.centerIn: parent; text: "Yes, parked"; font.pixelSize: 25; color: "white" }
+           MouseArea { anchors.fill: parent; onClicked: root.confirmParked() }
+         }
        }
      }
    }
