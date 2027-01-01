@@ -37,6 +37,10 @@ Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mango
 
 Only operate while parked. This build has not yet been tested on hardware. Unofficial software can damage the head unit. Do not install on IHU 3.0 or 3.1.
 
+## Local development
+
+Build and test on macOS, Linux or WSL2 without GitHub Actions: see [LOCAL-BUILD.md](LOCAL-BUILD.md). Run `python3.12 local-build.py` for the native package, or add `--test-only` for desktop regression tests only.
+
 ## Build and publish
 
 Open [Actions](../../actions) and enable workflows if asked. Run **Build and publish Dashcam**. The build runs tests, cross-compiles for IHU 3.2 and validates a Homebrew store artifact. Successful builds on main automatically publish a new app version to this repository. Pull requests never publish. A manual run also publishes unless the publish checkbox is cleared. Increment Version and VersionName in app.conf for each update; older packages are preserved for rollback. No personal token required; GitHub Actions must be allowed to write contents. The store is non-discoverable; anyone with the repository name can add it.
