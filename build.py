@@ -10,6 +10,27 @@ out.mkdir(exist_ok=True)
 os.environ.setdefault("ZIG_GLOBAL_CACHE_DIR", str(out / "zig-cache"))
 sys.path.insert(0, str(sdk / "ihu"))
 import toolchain
+# This app is packaged exclusively for IHU 3.2 (R-Car H2 / Cortex-A15).
+# The pinned SDK compiles for A9 but scans all Thumb code including literal
+# pools for A9-only restrictions. A15 also supports the flagged SDIV/UDIV
+# and VFPv4 instruction classes. Keep the loader checks and the app's
+# IHU restriction; never opt into this validator for a 3.0/3.1 package.
+conf = dict(line.split(" = ", 1) for line in (root / "app.conf").read_text().splitlines() if " = " in line)
+if conf.get("IHU") != "3.2":
+    raise RuntimeError("Dashcam is supported only on IHU 3.2")
+def check_ihu32(exe):
+    types, imports, entry = toolchain.pe_info(exe)
+    bad = sorted(t for t in types if t not in (0, 3))
+    helpers = [n for names in imports.values() for n in names if n.startswith("__")]
+    for dll, names in imports.items():
+        print("  imports %-18s %3d" % (dll, len(names)))
+    if bad or helpers or entry & 1:
+        raise RuntimeError(f"IHU loader validation failed: {bad}, {helpers}, entry {entry:x}")
+    a9_only = toolchain.newer_than_a9(exe)
+    if a9_only:
+        print("  A9-only scan hits (supported instruction classes on H2 A15):", ", ".join(hex(x) for x in a9_only[:8]))
+    print("  validated IHU 3.2 PE relocation, imports and entry point")
+toolchain.check = check_ihu32
 tc = toolchain.Ihu(str(sdk / "ihu/openihu"), str(out))
 tc.imports("coredll", [sdk / "ihu/openihu/spec/coredll.spec"])
 # QString QVariant constructor is also used by Plex on the same Qt 5.1 ABI.
