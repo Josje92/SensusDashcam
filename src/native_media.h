@@ -3,7 +3,7 @@
 #include "native_decoder.h"
 namespace nm {
 using mp::U;using mp::B;using cam::Span;
-static volatile U running=0,netStage=0,netError=0,bytes=0,packets=0,drops=0,codec=0,units=0,httpCode=0,rtspCode=0,setupCode=0,playCode=0;
+static volatile U running=0,netStage=0,netError=0,bytes=0,packets=0,drops=0,codec=0,units=0,httpCode=0,rtspCode=0,setupCode=0,playCode=0,hevcKeys=0,hevcDepth=0,hevcProfile=0;
 static U sock=cam::none,started,used;static bool recorded;
 static char path[cam::recordPathSize],request[720],buf[131072],session[100],setup[200],targets[3][200],base[200],track[200];static U targetCount,targetIndex;
 static mp::Rtp rtp;static mp::Ts ts;
@@ -39,7 +39,16 @@ static void configNal(const B*p,U len){
 }
 static void scanConfig(const B*p,U n){U k=0,pos=mp::start(p,n,0,k);while(pos<n&&pos+k<n){U a=pos+k,nextK=0,next=mp::start(p,n,a+1,nextK);configNal(p+a,next-a);pos=next;k=nextK;}}
 static void au(const B*p,U n,void*){
- if(expired()||nd::error||netError)return;++units;scanConfig(p,n);
+ if(expired()||nd::error||netError)return;++units;
+ if(recorded&&ts.codec==2){
+  codec=2;mp::HevcAccess a=mp::inspectHevc(p,n);
+  if(a.sps){nd::width=a.info.width;nd::height=a.info.height;hevcDepth=a.info.depth;hevcProfile=a.info.profile;}
+  if(a.irap)++hevcKeys;
+  // Do not try allocating 4K decoder surfaces on this unsupported backend.
+  if(hevcKeys&&nd::width)fail(0xeeee0027);
+  return;
+ }
+ scanConfig(p,n);
  if(!startedDecoder){
   if(!haveSps||!havePps||!mp::hasNal(p,n,5))return;
   if(!nd::start(dimensions)){if(!nd::error&&!expired())nd::error=0xeeee0024;nd::stop();return;}
@@ -103,7 +112,8 @@ static bool recording(){
  if(!body.p)return false;httpCode=cam::status(buf,used,false);if(httpCode!=200&&httpCode!=206)return false;
  Span enc=cam::header({buf,(U)(body.p-buf)},"Transfer-Encoding:");if(enc.p&& !cam::starts(enc,"identity",true)){fail(0xeeee0029);return false;}
  consume((U)(body.p-buf));netStage=5;
- while(!expired()&&!nd::error&&!netError){if(used){ts.input((B*)buf,used,au,0);used=0;packets=ts.packets;drops=ts.drops;codec=ts.codec;if(codec==2){fail(0xeeee0027);nd::probeHevc();break;}nd::drain();}if(!receive())break;}
+ while(!expired()&&!nd::error&&!netError){if(used){ts.input((B*)buf,used,au,0);used=0;packets=ts.packets;drops=ts.drops;codec=ts.codec;if(codec==2&&bytes>=2u*1024*1024){fail(0xeeee0027);break;}nd::drain();}if(!receive())break;}
+ if(codec==2&&!netError&&!nd::error)fail(0xeeee0027);
  return true;
 }
 static DWORD work(void*){
@@ -119,7 +129,8 @@ static bool busy(){return __atomic_load_n(&running,__ATOMIC_ACQUIRE)!=0;}
 static bool start(int idx){
  if(busy()||cam::active())return false;recorded=idx>=0;path[0]=0;
  if(recorded){if((U)idx>=cam::recordCount)return false;U len=cam::strLength(cam::records[idx].path);if(len>=sizeof path)return false;memcpy(path,cam::records[idx].path,len+1);}
- netStage=netError=bytes=packets=drops=codec=units=httpCode=rtspCode=setupCode=playCode=0;targetCount=targetIndex=configN=0;haveSps=havePps=startedDecoder=false;dimensions={};rtp.reset();ts.reset();nd::reset();
+ netStage=netError=bytes=packets=drops=codec=units=httpCode=rtspCode=setupCode=playCode=0;hevcKeys=hevcDepth=hevcProfile=0;targetCount=targetIndex=configN=0;haveSps=havePps=startedDecoder=false;dimensions={};rtp.reset();ts.reset();nd::reset();
  __atomic_store_n(&running,1,__ATOMIC_RELEASE);HANDLE h=CreateThread(0,0,work,0,0,0);if(!h){running=0;fail(0xeeee002b);return false;}CloseHandle(h);return true;
 }
 }
+

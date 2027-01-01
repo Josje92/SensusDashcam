@@ -28,9 +28,45 @@ inline bool sps(const B*p,U n,Size &s){
  if(!b.ok||mbw>256||mbh>256||l+r>mbw*8||t+d>mbh*8)return false;
  s.w=mbw*16;s.h=mbh*16;s.x=l*2;s.y=t*2;s.cw=s.w-2*(l+r);s.ch=s.h-2*(t+d);return s.cw>0&&s.ch>0;
 }
+// HEVC SPS (ISO/IEC 23008-2): parse dimensions without allocating picture buffers.
+struct HevcInfo { U width=0,height=0,chroma=0,depth=0,profile=0,level=0; };
+inline bool hevcSps(const B*p,U n,HevcInfo &out){
+ if(n<4||(p[0]&0x80)||((p[0]>>1)&63)!=33||!(p[1]&7))return false;
+ Bits b;if(!b.init(p+2,n-2))return false;
+ b.get(4);U layers=b.get(3);b.get(1);if(layers>6)return false;
+ b.get(3);U profile=b.get(5);b.get(16);b.get(16);b.get(16);b.get(16);b.get(16);U level=b.get(8);
+ U subProfile[7]={},subLevel[7]={};
+ for(U i=0;i<layers;++i){subProfile[i]=b.get(1);subLevel[i]=b.get(1);}
+ if(layers)for(U i=layers;i<8;++i)b.get(2);
+ for(U i=0;i<layers;++i){if(subProfile[i]){b.get(8);for(U j=0;j<5;++j)b.get(16);}if(subLevel[i])b.get(8);}
+ b.ue();U chroma=b.ue();if(chroma>3)return false;bool separate=chroma==3&&b.get(1);
+ U w=b.ue(),h=b.ue(),l=0,r=0,t=0,d=0;
+ if(b.get(1)){l=b.ue();r=b.ue();t=b.ue();d=b.ue();}
+ U depth=b.ue(),chromaDepth=b.ue();
+ if(!b.ok||!w||!h||w>8192||h>8192||depth>8||chromaDepth>8)return false;
+ U sx=!separate&&(chroma==1||chroma==2)?2:1,sy=!separate&&chroma==1?2:1;
+ if(l+r>=w/sx||t+d>=h/sy)return false;
+ out={w-sx*(l+r),h-sy*(t+d),chroma,depth+8,profile,level};return true;
+}
 inline U start(const B*p,U n,U at,U &prefix){for(U i=at;i+3<=n;i++){if(!p[i]&&!p[i+1]){if(p[i+2]==1){prefix=3;return i;}if(i+3<n&&!p[i+2]&&p[i+3]==1){prefix=4;return i;}}}prefix=0;return n;}
 inline bool findSps(const B*p,U n,Size &s){U k=0,pos=start(p,n,0,k);while(pos<n&&pos+k<n){U a=pos+k,nextK=0,next=start(p,n,a+1,nextK);if((p[a]&31)==7&&sps(p+a,next-a,s))return true;pos=next;k=nextK;}return false;}
 inline bool hasNal(const B*p,U n,U type){U k=0,pos=start(p,n,0,k);while(pos<n&&pos+k<n){if((p[pos+k]&31)==type)return true;U a=pos+k;pos=start(p,n,a+1,k);}return false;}
+// Count an IRAP only when a NAL begins a picture; collect SPS/VPS/PPS from Annex B.
+struct HevcAccess { HevcInfo info; bool vps=false,sps=false,pps=false,irap=false; };
+inline HevcAccess inspectHevc(const B*p,U n){
+ HevcAccess a;U k=0,pos=start(p,n,0,k);
+ while(pos<n&&pos+k+2<n){
+  U h=pos+k,nextK=0,next=start(p,n,h+2,nextK),type=(p[h]>>1)&63;
+  if(next>=h+3&&!(p[h]&0x80)&&(p[h+1]&7)){
+   if(type==32)a.vps=true;
+   else if(type==33){HevcInfo i;if(hevcSps(p+h,next-h,i)){a.sps=true;a.info=i;}}
+   else if(type==34)a.pps=true;
+   else if(type>=16&&type<=21&&(p[h+2]&128))a.irap=true;
+  }
+  pos=next;k=nextK;
+ }
+ return a;
+}
 using Feed=void(*)(const B*,U,void*);
 struct Rtp {
  static constexpr U cap=1024*1024;B data[cap];U n=0,stamp=0,seq=0;bool seen=false,fu=false,broken=false;U packets=0,drops=0;
@@ -67,7 +103,7 @@ struct Ts {
   int which=((p[1]&31)<<8)|p[2];bool first=p[1]&64;U mode=(p[3]>>4)&3,h=4;
   if(!(mode&1))return;if(mode&2){h+=1+p[4];if(h>=188)return;}
   const B *q=p+h;U k=188-h;
-  if(first&&(which==0||which==pmt)){section(q,k,which);return;}if(which!=pid||codec!=1)return;
+  if(first&&(which==0||which==pmt)){section(q,k,which);return;}if(which!=pid||(codec!=1&&codec!=2))return;
   int c=p[3]&15;if(cc>=0&&c!=((cc+1)&15)){broken=true;++drops;}cc=c;
   if(first){flush(f,ctx);pes=false;if(k<9||q[0]||q[1]||q[2]!=1||(q[3]&0xf0)!=0xe0)return;U skip=9+q[8];if(skip>k)return;q+=skip;k-=skip;pes=true;}
   if(pes){if(k>sizeof data-n){broken=true;return;}copy(data+n,q,k);n+=k;}
@@ -75,3 +111,4 @@ struct Ts {
  void input(const B*p,U k,Feed f,void*ctx){while(k--){B v=*p++;if(!have&&v!=0x47){++drops;continue;}packetBuf[have++]=v;if(have==188){pkt(packetBuf,f,ctx);have=0;}}}
 };
 }
+

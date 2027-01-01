@@ -31,9 +31,9 @@ static bool encode(const unsigned char*p,U n){
  for(U i=0;i<n;i+=3){U v=(U)p[i]<<16|(i+1<n?(U)p[i+1]<<8:0)|(i+2<n?p[i+2]:0);uri[at++]=base[v>>18];uri[at++]=base[(v>>12)&63];uri[at++]=i+1<n?base[(v>>6)&63]:'=';uri[at++]=i+2<n?base[v&63]:'=';}
  uri[at]=0;uriLen=at;return true;
 }
-static bool fetch(U i){
+static bool fetch(U i,bool preview=false){
  U t=GetTickCount();lastHttp=0;if(!connect(t))return false;U at=0;auto add=[&](const char *p){while(*p&&at<sizeof request-1)request[at++]=*p++;request[at]=0;};
- add("GET ");add(cam::records[i].path);add("?custom=1&cmd=4001 HTTP/1.0\r\nHost: 192.168.1.254\r\nConnection: close\r\n\r\n");
+ add("GET ");add(cam::records[i].path);add(preview?"?custom=1&cmd=4002":"?custom=1&cmd=4001");add(" HTTP/1.0\r\nHost: 192.168.1.254\r\nConnection: close\r\n\r\n");
  U sent=0;while(sent<at&&!timed(t)){int n=cam::api.send(sock,request+sent,at-sent,0);if(n>0)sent+=(U)n;else if(n<0&&cam::fault()==10035)Sleep(2);else return false;}if(sent!=at)return false;
  U used=0;while(!timed(t)&&used<sizeof response){int n=cam::api.recv(sock,response+used,sizeof response-used,0);if(n>0)used+=(U)n;else if(n<0&&cam::fault()!=10035)return false;
   cam::Span body=cam::bodyOf({response,used});
@@ -51,6 +51,8 @@ static DWORD work(void*){
  if(cam::init()){
   for(U i=first;i<last&&!stop()&&GetTickCount()-begun<30000;++i){
    ++tried;bool ok=fetch(i);closeSocket();
+   // Alternate documented read-only preview endpoint. Still reject non-JPEG bodies.
+   if(!ok&&!stop()&&GetTickCount()-begun<30000){ok=fetch(i,true);closeSocket();}
    if(ok&&!stop()){
     index=i;++found;failures=0;__atomic_store_n(&ready,1,__ATOMIC_RELEASE);
     U t=GetTickCount();while(__atomic_load_n(&ready,__ATOMIC_ACQUIRE)&&!stop()&&GetTickCount()-t<1500)Sleep(5);
@@ -67,3 +69,4 @@ static bool start(U a,U b){
  __atomic_store_n(&running,1,__ATOMIC_RELEASE);HANDLE h=CreateThread(0,0,work,0,0,0);if(!h){running=0;result=2;return false;}CloseHandle(h);return true;
 }
 }
+

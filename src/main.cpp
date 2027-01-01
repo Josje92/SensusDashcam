@@ -171,7 +171,7 @@ private:
         if(!fw::start()){stopPlayer(6);return;}
         playerWfp=true;playGrant=1;
         if((!playTest&&!pictureAllowed())||last.state!=FULL||!shown){stopPlayer(3);return;}
-        setString("playerBackend","Native H.264 / Renesas");
+        setString("playerBackend","Native camera stream");
         if(!nm::start(playerIndex)){stopPlayer(8);return;}
         playPhase=2;playSince=GetTickCount();
     }
@@ -203,7 +203,7 @@ private:
         set("fileGrantDetail",cam::grantDetail[4]);
         set("vehicleEvents",vehicle::events());set("vehicleAge",vehicle::age());set("vehicleAttempts",__atomic_load_n(&vehicle::attempts,__ATOMIC_ACQUIRE));set("vehicleRegistered",__atomic_load_n(&vehicle::registered,__ATOMIC_ACQUIRE));set("vehicleLevel",__atomic_load_n(&vehicle::level,__ATOMIC_ACQUIRE));set("vehicleRestricted",__atomic_load_n(&vehicle::restricted,__ATOMIC_ACQUIRE));set("vehicleOther",__atomic_load_n(&vehicle::otherCount,__ATOMIC_ACQUIRE));set("vehicleGone",__atomic_load_n(&vehicle::goneCount,__ATOMIC_ACQUIRE));set("vehicleSlot",__atomic_load_n(&vehicle::lastSlot,__ATOMIC_ACQUIRE));set("vehicleWorker",__atomic_load_n(&vehicle::workerState,__ATOMIC_ACQUIRE));set("vehicleAllowed",vehicle::state());
         set("pictureAllowed",playPhase==2&&!playTest&&pictureAllowed()?1:0);
-        set("nativeBusy",nm::busy()?1:0);set("nativeStage",nm::netStage);set("nativeError",nm::netError);set("nativeBytes",nm::bytes);set("nativePackets",nm::packets);set("nativeDrops",nm::drops);set("nativeCodec",nm::codec);set("nativeUnits",nm::units);set("nativeHttp",nm::httpCode);set("nativeRtsp",nm::rtspCode);set("nativeSetup",nm::setupCode);set("nativePlay",nm::playCode);set("decoderStage",nd::stage);set("decoderError",nd::error);set("decoderFrames",nd::frames);set("decoderFed",nd::fed);set("decoderWidth",nd::width);set("decoderHeight",nd::height);set("hevcProbe",nd::hevc);
+        set("nativeBusy",nm::busy()?1:0);set("nativeStage",nm::netStage);set("nativeError",nm::netError);set("nativeBytes",nm::bytes);set("nativePackets",nm::packets);set("nativeDrops",nm::drops);set("nativeCodec",nm::codec);set("hevcKeys",nm::hevcKeys);set("hevcDepth",nm::hevcDepth);set("hevcProfile",nm::hevcProfile);set("nativeUnits",nm::units);set("nativeHttp",nm::httpCode);set("nativeRtsp",nm::rtspCode);set("nativeSetup",nm::setupCode);set("nativePlay",nm::playCode);set("decoderStage",nd::stage);set("decoderError",nd::error);set("decoderFrames",nd::frames);set("decoderFed",nd::fed);set("decoderWidth",nd::width);set("decoderHeight",nd::height);set("hevcProbe",nd::hevc);
         if(playPhase==2&&!playTest&&pictureAllowed()&&shown&&last.state==FULL)publishFrame();set("playerManual",playManual?1:0);set("playerPhase",playPhase);set("playerResult",playResult);set("playerGrant",playGrant);
         set("fileCode",cam::codes[4]);set("fileError",cam::errors[4]);set("fileState",cam::fileState);set("fileStatus",cam::fileStatus);set("fileGrant",cam::grant[4]);set("fileBytes",cam::fileBytes);set("filePaths",cam::filePaths);if(fileRevision!=cam::fileRevision){fileRevision=cam::fileRevision;setString("filePreview",cam::filePreview);}
         if(lastRecordRevision!=cam::fileRevision||lastTotal!=cam::recordCount){
@@ -331,4 +331,5 @@ extern "C" int ihu_main(void) {
     if(cam::active())cam::stop(6);
     fw::close();return result;
 }
+
 

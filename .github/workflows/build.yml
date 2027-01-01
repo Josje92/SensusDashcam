@@ -34,10 +34,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: sudo apt-get update -q && sudo apt-get install -qy libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - run: sudo apt-get update -q && sudo apt-get install -qy libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 ffmpeg
       - run: |
           c++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined tests/protocol_test.cpp -o /tmp/protocol-test
           ASAN_OPTIONS=detect_leaks=0 /tmp/protocol-test
+          # Synthetic camera-like data only; never publish or upload user's recordings.
+          c++ -std=c++17 -fsanitize=address,undefined tests/hevc_ts_test.cpp -o /tmp/hevc-ts-test
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=4 -t 1 -c:v libx265 -pix_fmt yuv420p -x265-params 'pools=1:frame-threads=1:keyint=2:min-keyint=2:repeat-headers=1:log-level=error' -an -f mpegts /tmp/hevc-fixture.ts
+          ASAN_OPTIONS=detect_leaks=0 /tmp/hevc-ts-test /tmp/hevc-fixture.ts > /tmp/hevc-keyframe.hevc
+          ffmpeg -hide_banner -loglevel error -xerror -i /tmp/hevc-keyframe.hevc -frames:v 1 -f null -
           python -m py_compile tools/camera_probe.py build.py
           python build.py
       - run: |
@@ -75,3 +80,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish validated Dashcam diagnostic package"
           git push origin HEAD:main
+
