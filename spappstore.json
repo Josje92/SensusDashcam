@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.16-beta",
-      "versionCode": 17,
-      "summary": "Mangoal native RTSP/TS transport and Renesas H.264 preview.",
+      "version": "0.1.17-beta",
+      "versionCode": 18,
+      "summary": "Mangoal buffered live preview, recording pages and thumbnails.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.16-beta.zip",
-      "size": 82132,
-      "sha256": "c25e5f28acda8da67f858f9b25daa5a04546dec281961fca55afe602c1fcb51e",
+      "url": "packages/0x000000F7-0.1.17-beta.zip",
+      "size": 86916,
+      "sha256": "0b4b8069186c8de5da036afc2bbfba3464be25901a213aa02cfb9d580dd77347",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.16-beta",
+          "versionCode": 17,
+          "url": "packages/0x000000F7-0.1.16-beta.zip",
+          "size": 82132,
+          "sha256": "c25e5f28acda8da67f858f9b25daa5a04546dec281961fca55afe602c1fcb51e",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.15-beta",
           "versionCode": 16,
@@ -123,16 +133,6 @@
           "url": "packages/0x000000F7-0.1.5-beta.zip",
           "size": 56563,
           "sha256": "0a298df3dcc044b9da0376d92e287833cfe5cb19378578e02870f2f208655bc7",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.1.4-beta",
-          "versionCode": 5,
-          "url": "packages/0x000000F7-0.1.4-beta.zip",
-          "size": 55674,
-          "sha256": "e2ef003c84a7e41a634ea87a847195a78ab216ffea9ff6c34235e1659ed2a378",
           "ihu": [
             "3.2"
           ]
