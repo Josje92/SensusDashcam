@@ -25,7 +25,10 @@ tc.cxx_imports("qt", local_host / "qt.imports")
 obj = str(out / "main.o")
 subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags +
     ["-I", str(local_host), "-I", str(sdk / "host"), "-Wall", "-Wframe-larger-than=3900", "-c", str(root / "src/main.cpp"), "-o", obj])
-exe = tc.link("SensusDashcam.exe", [obj], ["coredll", "qt"])
+clip_obj = str(out / "hevc_clip.o")
+subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags +
+    ["-Os", "-Wall", "-Wframe-larger-than=3900", "-c", str(root / "src/hevc_clip.cpp"), "-o", clip_obj])
+exe = tc.link("SensusDashcam.exe", [obj, clip_obj], ["coredll", "qt"])
 pkg = out / "package"
 if pkg.exists(): shutil.rmtree(pkg)
 pkg.mkdir()
@@ -49,3 +52,4 @@ for n,size in (("icon",84),("app_pane",84),("mini",80),("tile",176)):
     icon(size,pkg/(n+".png"))
 subprocess.check_call([sys.executable,str(sdk/"tools/ihu-manifest.py"),str(root/"app.conf"),str(pkg)])
 print(pkg)
+
