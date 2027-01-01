@@ -103,7 +103,7 @@ static bool recording(){
  if(!body.p)return false;httpCode=cam::status(buf,used,false);if(httpCode!=200&&httpCode!=206)return false;
  Span enc=cam::header({buf,(U)(body.p-buf)},"Transfer-Encoding:");if(enc.p&& !cam::starts(enc,"identity",true)){fail(0xeeee0029);return false;}
  consume((U)(body.p-buf));netStage=5;
- while(!expired()&&!nd::error&&!netError){if(used){ts.input((B*)buf,used,au,0);used=0;packets=ts.packets;drops=ts.drops;codec=ts.codec;if(codec==2){fail(0xeeee0027);break;}nd::drain();}if(!receive())break;}
+ while(!expired()&&!nd::error&&!netError){if(used){ts.input((B*)buf,used,au,0);used=0;packets=ts.packets;drops=ts.drops;codec=ts.codec;if(codec==2){fail(0xeeee0027);nd::probeHevc();break;}nd::drain();}if(!receive())break;}
  return true;
 }
 static DWORD work(void*){

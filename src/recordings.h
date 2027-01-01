@@ -2,7 +2,7 @@
 #pragma once
 #include "rtsp_session.h"
 namespace cam {
-constexpr U maxRecords=24, recordPathSize=220;
+constexpr U maxRecords=1024, recordPathSize=220;
 struct Recording { char path[recordPathSize]; char name[recordPathSize]; };
 inline bool safePath(Span in,Recording &r){
  if(in.n<5||lower(in.p[0])!='a'||in.p[1]!=':'||(in.p[2]!='\\'&&in.p[2]!='/')||in.n-2>=recordPathSize)return false;
@@ -21,6 +21,16 @@ inline bool safePath(Span in,Recording &r){
  return true;
 }
 inline int find(Span s,const char *p){U n=strLength(p);if(n>s.n)return -1;for(U i=0;i<=s.n-n;i++)if(starts(cut(s,i),p))return (int)i;return -1;}
+// Filename starts with YYYYMMDDhhmmss on Mangoal. Sort numeric timestamps newest first.
+inline bool dated(const char *n){for(unsigned i=0;i<14;i++){if(n[i]<'0'||n[i]>'9')return false;}return true;}
+inline bool newer(const Recording &a,const Recording &b){
+ bool x=dated(a.name),y=dated(b.name);if(x!=y)return x;
+ if(x){for(unsigned i=0;i<14;i++)if(a.name[i]!=b.name[i])return a.name[i]>b.name[i];}
+ return false;
+}
+inline void sortRecordings(Recording *r,U n){
+ for(U i=0;i<n;++i){U best=i;for(U j=i+1;j<n;++j)if(newer(r[j],r[best]))best=j;if(best!=i){Recording tmp=r[i];r[i]=r[best];r[best]=tmp;}}
+}
 // Extract only complete FPATH nodes; no mode switches or untrusted URLs.
 inline U parseRecordings(Span body,Recording *records,U cap){
  U n=0;

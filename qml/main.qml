@@ -48,9 +48,18 @@ Item {
  property int vehicleEvents: 0; property int vehicleAge: -1; property int vehicleAttempts: 0
  property int vehicleOther: 0; property int vehicleGone: 0; property int vehicleSlot: -1; property int vehicleWorker: 0
  property int nativeBusy: 0; property int nativeStage: 0; property int nativeError: 0; property int nativeBytes: 0; property int nativePackets: 0; property int nativeDrops: 0; property int nativeCodec: 0; property int nativeUnits: 0; property int nativeHttp: 0; property int nativeRtsp: 0; property int nativeSetup: 0; property int nativePlay: 0
+ property int hevcProbe: 0
  property int decoderStage: 0; property int decoderError: 0; property int decoderFrames: 0; property int decoderFed: 0; property int decoderWidth: 0; property int decoderHeight: 0
  property string nativeFrame: ""
- function nativeStatus() { return "Native "+(nativeHttp?"HTTP "+nativeHttp:"RTSP "+(nativeRtsp||"—")+" / SETUP "+(nativeSetup||"—")+" / PLAY "+(nativePlay||"—"))+" · "+Math.floor(nativeBytes/1024)+" KiB · packets "+nativePackets+"\n"+"H.264 units "+nativeUnits+" · decoder "+decoderStage+" · fed "+decoderFed+" · frames "+decoderFrames+(decoderWidth?" · "+decoderWidth+"×"+decoderHeight:"")+(nativeError?"\nNetwork error 0x"+(nativeError>>>0).toString(16):"")+(decoderError?"\nDecoder error 0x"+(decoderError>>>0).toString(16)+((decoderError>>>0)===0xeeee0014?" (resolution unsupported)":""):"") }
+ function nativeStatus() {
+   var code=nativeError>>>0
+   var msg="Native "+(nativeHttp?"HTTP "+nativeHttp:"RTSP "+(nativeRtsp||"—")+" / SETUP "+(nativeSetup||"—")+" / PLAY "+(nativePlay||"—"))+" · "+Math.floor(nativeBytes/1024)+" KiB · packets "+nativePackets
+   msg+="\nCodec: "+(nativeCodec===1?"H.264":nativeCodec===2?"H.265 / HEVC":"unknown")+" · decoder "+decoderStage+" · fed "+decoderFed+" · frames "+decoderFrames+(decoderWidth?" · "+decoderWidth+"×"+decoderHeight:"")
+   if(code===0xeeee0027) msg+="\n"+(nativeCodec===2?"H.265 recording — decoder not yet supported.":"Unsupported video codec.")+(nativeCodec===2?"\nHEVC hardware: "+(hevcProbe===1?"advertised":hevcProbe===2?"not listed":hevcProbe===3?"probe unavailable":"not checked"):"")
+   else if(code) msg+="\nNetwork error 0x"+code.toString(16)
+   if(decoderError)msg+="\nDecoder error 0x"+(decoderError>>>0).toString(16)+((decoderError>>>0)===0xeeee0014?" (resolution unsupported)":"")
+   return msg
+ }
  property int playerTest: 0; property int playerManual: 0; property int pictureAllowed: 0
  property int pendingPlayback: -1
  onFullChanged: if(full!==1) pendingPlayback=-1
@@ -58,39 +67,27 @@ Item {
  onVehicleEventsChanged: if(vehicleEvents!==0) pendingPlayback=-1
  onVehicleGoneChanged: if(vehicleGone!==0) pendingPlayback=-1
  function requestPlayback(n) { if(vehicleAllowed===-1&&vehicleEvents===0&&vehicleGone===0) pendingPlayback=n; else command(n) }
- function confirmParked() { var n=pendingPlayback; pendingPlayback=-1; if(full===1&&vehicleAllowed===-1&&vehicleEvents===0&&vehicleGone===0&&!busy&&!fwActive) command(n===4?20:n+100) }
+ function confirmParked() { var n=pendingPlayback; pendingPlayback=-1; if(full===1&&vehicleAllowed===-1&&vehicleEvents===0&&vehicleGone===0&&!busy&&!fwActive) command(n===4?20:n+2000) }
  property bool showDiagnostics: false
  property int playerPhase: 0; property int playerResult: 0; property int playerGrant: 0
  property string mediaUrl: ""; property string lastPlayerStatus: ""; property string playerBackend: "Not tested"
  property int fileCode: 0; property int fileError: 0; property int fileState: 0; property int fileStatus: -999; property int fileGrant: 0; property int recordCount: 0
  property int fileBytes: 0; property int filePaths: 0; property string filePreview: ""
- property string record00: ""
- property string record01: ""
- property string record02: ""
- property string record03: ""
- property string record04: ""
- property string record05: ""
- property string record06: ""
- property string record07: ""
- property string record08: ""
- property string record09: ""
- property string record10: ""
- property string record11: ""
- property string record12: ""
- property string record13: ""
- property string record14: ""
- property string record15: ""
- property string record16: ""
- property string record17: ""
- property string record18: ""
- property string record19: ""
- property string record20: ""
- property string record21: ""
- property string record22: ""
- property string record23: ""
- function recordName(i) { return root["record"+(i<10?"0":"")+i] }
+ property int recordTotal: 0; property int recordReset: 0; property int recordItemIndex: 0; property int recordItemRevision: 0
+ property string recordItemName: ""
+ property int thumbBusy: 0; property int thumbFound: 0; property int thumbTried: 0; property int thumbResult: 0; property int thumbHttp: 0
+ property int thumbClear: 0; property int thumbRevision: 0; property int thumbIndex: 0; property string thumbData: ""
+ ListModel { id: fileModel }
+ onRecordResetChanged: fileModel.clear()
+ onRecordItemRevisionChanged: {
+   if(recordItemIndex===fileModel.count) fileModel.append({"fileName":recordItemName,"thumbUrl":""})
+   else if(recordItemIndex<fileModel.count) fileModel.setProperty(recordItemIndex,"fileName",recordItemName)
+ }
+ onThumbClearChanged: { for(var i=0;i<fileModel.count;i++) fileModel.setProperty(i,"thumbUrl","") }
+ onThumbRevisionChanged: if(thumbIndex<fileModel.count) fileModel.setProperty(thumbIndex,"thumbUrl",thumbData)
+ function recordName(i) { return i<fileModel.count?fileModel.get(i).fileName:"" }
  function playerMessage() { return ["", "Stopped", "", "Video stopped: vehicle permission lost or app hidden.", "Playback test ended (15 s).", "Qt Multimedia module unavailable.", "Temporary camera access failed.", "No recent parked vehicle signal received.", "Native media test finished."][playerResult]||"" }
- onPlayerPhaseChanged: if(playerPhase===1) { lastPlayerStatus=""; playerBackend="Loading Qt Multimedia" }
+ onPlayerPhaseChanged: if(playerPhase===1) lastPlayerStatus=""
  property int codec: 0; property int setupCode: 0; property int playCode: 0
  property int rtpProof: 0; property int sessionError: 0; property int streamStage: 0
  property int firstPlayCode: 0; property int playAttempt: 0; property int playCount: 0; property string playTarget: ""; property string playPrefix: ""; property int playEarlyRtp: 0
@@ -111,7 +108,7 @@ Item {
  function stageLabel(n) { return ["—","socket","ioctl/bind","connect","select/SO_ERROR","send","recv"][n]||"?" }
  function command(n) { taps++; sent=n; probe(n) }
  property bool networkBusy: (phase >= 1 && phase <= 3) || phase===7 || phase===8 || phase===9
- property bool busy: networkBusy || playerPhase!==0 || nativeBusy===1
+ property bool busy: networkBusy || playerPhase!==0 || nativeBusy===1 || thumbBusy===1
  function recordTitle(i) { var n=recordName(i); return /^[0-9]{14}/.test(n) ? n.slice(6,8)+"-"+n.slice(4,6)+"-"+n.slice(0,4)+"\n"+n.slice(8,10)+":"+n.slice(10,12)+":"+n.slice(12,14) : n }
  function recordSuffix(i) { var n=recordName(i); return /^[0-9]{14}/.test(n) ? n.slice(15) : "" }
  signal wantsFullScreen()
@@ -130,7 +127,7 @@ Item {
        Row {
          width: panel.width; spacing: 12
          Text { text: "Dashcam"; font.pixelSize: 34; font.bold: true; color: "white" }
-         Text { text: "0.1.16"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
+         Text { text: "0.1.17"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
        }
        Text { width: panel.width; text: "Parked only · Connect Sensus to Mangoal Wi-Fi."; font.pixelSize: 20; wrapMode: Text.WordWrap; color: "#b1c8d8" }
        Row {
@@ -151,34 +148,69 @@ Item {
          width: panel.width; height: root.playerPhase===2&&root.playerTest===0&&root.pictureAllowed===1?Math.round(width*0.5625):76
          visible: root.playerPhase!==0; color: "#080e13"; radius: 6; clip: true
          Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===1 || root.playerTest===1; text: root.playerTest===1?"Silent media test · no picture or audio":"Waiting for a confirmed parked signal…"; color: "#e8bc78"; font.pixelSize: 21; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
-         Image {
-           id: nativeImage; anchors.fill: parent; visible: root.playerPhase===2 && root.playerTest===0 && root.pictureAllowed===1; fillMode: Image.PreserveAspectFit; cache: false
-           source: visible ? root.nativeFrame : ""
+         Item {
+           id: preview; anchors.fill: parent
+           property bool allowed: root.playerPhase===2 && root.playerTest===0 && root.pictureAllowed===1 && root.full===1
+           property int front: -1; property int pending: -1; property string latest: ""
+           function reset() { front=-1; pending=-1; latest=""; imageA.source=""; imageB.source="" }
+           function queue(u) { if(!allowed||!u.length)return; latest=u; pump() }
+           function pump() {
+             if(!allowed||pending!==-1||!latest.length)return
+             var i=front===0?1:0; var img=i===0?imageA:imageB; var next=latest; latest=""; pending=i
+             img.source=next
+             if(pending===i&&(img.status===Image.Ready||img.status===Image.Error)) finished(i)
+           }
+           function finished(i) {
+             if(!allowed||pending!==i)return
+             var img=i===0?imageA:imageB
+             if(img.status===Image.Ready){front=i;pending=-1;pump()}
+             else if(img.status===Image.Error){pending=-1;pump()}
+           }
+           onAllowedChanged: { if(allowed) queue(root.nativeFrame); else reset() }
+           Connections { target: root; onNativeFrameChanged: preview.queue(root.nativeFrame) }
+           Image {
+             id: imageA; anchors.fill: parent; visible: preview.allowed&&preview.front===0; fillMode: Image.PreserveAspectFit; cache: false; asynchronous: true
+             onStatusChanged: preview.finished(0)
+           }
+           Image {
+             id: imageB; anchors.fill: parent; visible: preview.allowed&&preview.front===1; fillMode: Image.PreserveAspectFit; cache: false; asynchronous: true
+             onStatusChanged: preview.finished(1)
+           }
+           Text { anchors.centerIn: parent; width: parent.width-20; visible: preview.allowed&&preview.front<0; text: root.decoderFrames>0?"Frame decoded · preparing preview":"Receiving video…"; color: "#b1c8d8"; font.pixelSize: 22; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
          }
-         Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===2&&root.playerTest===0&&root.pictureAllowed===1&&nativeImage.status!==Image.Ready; text: root.decoderFrames>0?"Frame decoded · waiting for preview":"Receiving video…"; color: "#b1c8d8"; font.pixelSize: 22; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
        }
        Text { width: panel.width; visible: root.playerPhase!==0 || root.playerResult!==0; text: root.playerPhase===1?(root.playerTest===1?"Preparing test…":"Video remains locked while the vehicle status is unknown."):(root.playerPhase===2?root.playerBackend+"\n"+root.nativeStatus():root.playerMessage()+"\n"+root.nativeStatus()); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
-         width: panel.width; height: 60; radius: 8; color: "#9c5145"; visible: root.playerPhase!==0 || root.networkBusy
-         Text { anchors.centerIn: parent; text: root.playerPhase!==0?"Stop playback":"Stop test"; font.pixelSize: 23; color: "white" }
+         width: panel.width; height: 60; radius: 8; color: "#9c5145"; visible: root.playerPhase!==0 || root.networkBusy || root.thumbBusy===1
+         Text { anchors.centerIn: parent; text: root.playerPhase!==0?"Stop playback":root.thumbBusy===1?"Stop loading thumbnails":"Stop test"; font.pixelSize: 23; color: "white" }
          MouseArea { anchors.fill: parent; onClicked: root.command(0) }
        }
-       Text { width: panel.width; text: root.recordCount>0?"Recordings · "+root.recordCount+" files shown (max 24)":root.networkBusy?"Reading camera…":root.fileCode||root.fileError?"Recordings · "+root.result(root.fileCode,root.fileError,16):"Recordings · tap to load"; color: "#d5e0e8"; font.pixelSize: 22; font.bold: true; wrapMode: Text.WordWrap }
+       Text { width: panel.width; text: root.recordCount>0?"Recordings · "+root.recordCount+" of "+root.recordTotal:root.networkBusy?"Reading camera…":root.fileCode||root.fileError?"Recordings · "+root.result(root.fileCode,root.fileError,16):"Recordings · tap to load"; color: "#d5e0e8"; font.pixelSize: 22; font.bold: true; wrapMode: Text.WordWrap }
+       Text { width: panel.width; visible: root.thumbBusy===1||root.thumbTried>0; text: root.thumbBusy===1?"Loading thumbnails · "+root.thumbFound+" ready":root.thumbFound>0?"Thumbnails · "+root.thumbFound+" ready":root.thumbResult===2?"Camera did not provide thumbnails":""; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
        Grid {
          id: recordsGrid; width: panel.width; columns: 4; spacing: 8
          Repeater {
-           model: root.recordCount
+           model: fileModel
            Rectangle {
-             width: Math.floor((recordsGrid.width-3*recordsGrid.spacing)/4); height: 116; radius: 7; color: "#254965"; opacity: root.busy||root.fwActive?0.5:1
+             width: Math.floor((recordsGrid.width-3*recordsGrid.spacing)/4); height: 151; radius: 7; color: "#254965"; opacity: root.playerPhase!==0?0.5:1; clip: true
              Column {
-               anchors.centerIn: parent; width: parent.width-12; spacing: 5
-               Text { width: parent.width; text: "▶"; horizontalAlignment: Text.AlignHCenter; color: "#b0d7f0"; font.pixelSize: 21 }
-               Text { width: parent.width; text: root.recordTitle(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAnywhere; color: "white"; font.pixelSize: 19 }
-               Text { width: parent.width; text: root.recordSuffix(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; color: "#9eb8ce"; font.pixelSize: 15 }
+               anchors.centerIn: parent; width: parent.width-10; spacing: 4
+               Rectangle {
+                 width: parent.width; height: 68; radius: 4; color: "#162a3b"; clip: true
+                 Image { id: tileImage; anchors.fill: parent; source: thumbUrl; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false }
+                 Text { anchors.centerIn: parent; visible: tileImage.status!==Image.Ready; text: "▶"; color: "#b0d7f0"; font.pixelSize: 21 }
+               }
+               Text { width: parent.width; text: root.recordTitle(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAnywhere; color: "white"; font.pixelSize: 18 }
+               Text { width: parent.width; text: root.recordSuffix(index); textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; color: "#9eb8ce"; font.pixelSize: 14 }
              }
-             MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.requestPlayback(100+index) }
+             MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.requestPlayback(1000+index) }
            }
          }
+       }
+       Rectangle {
+         width: panel.width; height: 62; radius: 7; color: "#336b9e"; visible: root.recordCount<root.recordTotal; opacity: root.busy||root.fwActive?0.5:1
+         Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 23; text: "Load more · "+Math.min(24,root.recordTotal-root.recordCount)+" older" }
+         MouseArea { anchors.fill: parent; enabled: !root.busy&&!root.fwActive; onClicked: root.command(21) }
        }
        Rectangle {
          width: panel.width; height: 55; radius: 7; color: "#22333e"
@@ -210,7 +242,7 @@ Item {
          Text { width: parent.width; text: "Temporary outbound TCP 80/554 to 192.168.1.254 only. Access closes after test, stop or leaving view."; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "Firewall: "+root.fwVerified+"/2 verified · "+(root.fwActive?"session open":"session closed")+(root.fwCode?" · error 0x"+(root.fwCode>>>0).toString(16):"")+(root.fwCloseCode?" · cleanup retry 0x"+(root.fwCloseCode>>>0).toString(16):""); color: root.fwCode||root.fwCloseCode?"#e8bc78":"#72d7a4"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Text { width: parent.width; text: "HTTP: "+root.result(root.httpCode,root.httpError,1)+"\nRTSP: "+root.result(root.rtspCode,root.rtspError,2)+"\nNovatek: "+root.result(root.versionCode,root.versionError,4)+"\nSDP: "+root.result(root.describeCode,root.describeError,8)+"\nFiles: "+root.result(root.fileCode,root.fileError,16)+" · "+root.filePaths+" FPATH tags"; color: "white"; font.pixelSize: 20; wrapMode: Text.WordWrap }
-         Text { width: parent.width; text: "Codec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP "+(root.setupCode||"—")+" · PLAY "+(root.playCode||"—")+"\n"+(root.rtpProof?"RTP packet received":"RTP packet not confirmed")+" · Stage "+root.streamStage; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+         Text { width: parent.width; text: "Thumbnail HTTP "+(root.thumbHttp||"—")+" · "+root.thumbFound+"/"+root.thumbTried+" JPEGs\nCodec: "+(["Unknown","H.264","H.265","JPEG","Other"][root.codec]||"Unknown")+" · SETUP "+(root.setupCode||"—")+" · PLAY "+(root.playCode||"—")+"\n"+(root.rtpProof?"RTP packet received":"RTP packet not confirmed")+" · Stage "+root.streamStage; color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
          Text { width: parent.width; visible: root.playTarget.length>0; text: "PLAY target: "+root.playTarget+"\nResponse prefix: "+root.playPrefix; textFormat: Text.PlainText; color: "#9eb8ce"; font.pixelSize: 18; wrapMode: Text.WrapAnywhere }
          Text { width: parent.width; visible: root.nativeStage>0; text: root.nativeStatus(); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        }

@@ -20,6 +20,10 @@ static void mediaTests(){
  static mp::Ts ts;ts.reset();unsigned char empty[188]={0x47,0x1f,0xff,0x10};ts.input(empty,188,capture,0);assert(ts.packets==1&&ts.pid==-1);
 }
 int main(){mediaTests();
+ {cam::Recording r[3]={};assert(cam::safePath({"A:\\CARDV\\20261230121212_1.TS",cam::strLength("A:\\CARDV\\20261230121212_1.TS")},r[0]));
+  const char *x="A:\\CARDV\\20261231121212_2.TS",*y="A:\\CARDV\\20261229121212_3.TS";
+  assert(cam::safePath({x,cam::strLength(x)},r[1]));assert(cam::safePath({y,cam::strLength(y)},r[2]));cam::sortRecordings(r,3);assert(cam::starts({r[0].name,cam::strLength(r[0].name)},"20261231"));}
+
     assert(fwscope::allowed(0xc0a801feu,80,6));
     assert(fwscope::allowed(0xc0a801feu,554,6));
     assert(!fwscope::allowed(0xc0a801feu,443,6));

@@ -236,7 +236,7 @@ static void startScoped(bool filesOnly=false){
 }
 static void finishFiles(int error,bool complete){
  int code=currentCode();Span data={fileResponse,received};Span body=bodyOf(data);
- recordCount=code==200?parseRecordings(body,records,maxRecords):0;
+ recordCount=code==200?parseRecordings(body,records,maxRecords):0;sortRecordings(records,recordCount);
  fileBytes=body.n;filePaths=0;Span rest=body;int at;
  while((at=find(rest,"<FPATH>"))>=0){++filePaths;rest=cut(rest,(U)at+7);}
  U previewLen=body.n<sizeof filePreview-1?body.n:sizeof filePreview-1;

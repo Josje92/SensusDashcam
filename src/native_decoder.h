@@ -7,7 +7,7 @@
 namespace nd {
 using mp::U;using mp::B;
 static volatile U frames=0,fed=0,stage=0,error=0,stopFlag=0,frameGen=0,frameLock=0;
-static volatile U width=0,height=0;
+static volatile U width=0,height=0,hevc=0;
 static wchar_t frameUrl[340000];static U frameLen;
 static B bmp[320*240*3+54+4];
 static U lastFrame;
@@ -15,7 +15,7 @@ static bool stopping(){return __atomic_load_n(&stopFlag,__ATOMIC_ACQUIRE)!=0;}
 static void stop(){__atomic_store_n(&stopFlag,1,__ATOMIC_RELEASE);}
 static void lock(volatile U &l){while(__atomic_exchange_n(&l,1,__ATOMIC_ACQUIRE))Sleep(1);}
 static void unlock(volatile U &l){__atomic_store_n(&l,0,__ATOMIC_RELEASE);}
-static void reset(){frames=fed=stage=error=width=height=0;lastFrame=0;__atomic_store_n(&stopFlag,0,__ATOMIC_RELEASE);}
+static void reset(){frames=fed=stage=error=width=height=hevc=0;lastFrame=0;__atomic_store_n(&stopFlag,0,__ATOMIC_RELEASE);}
 static void le(B*p,U v,U n){for(U i=0;i<n;++i)p[i]=(B)(v>>(i*8));}
 static B clamp(int x){return (B)(x<0?0:x>255?255:x);}
 static void snapshot(const B*y,const B*uv,U stride,const mp::Size &sz){
@@ -64,6 +64,19 @@ static bool close(){
  if(initialized&&deinit&&deinit())clean=false;initialized=false;
  if(marked&&clean){wchar_t w[320];markerPath(w);if(DeleteFileW(w))marked=false;else clean=false;}
  if(!clean){marked=false;if(!error)error=0xeeee0013;}return clean;
+}
+static bool nameHas(const char *n,const char *q){
+ for(U i=0;n[i];++i){U j=0;while(q[j]&&n[i+j]){char c=n[i+j];if(c>='A'&&c<='Z')c+=32;if(c!=q[j])break;++j;}if(!q[j])return true;}return false;
+}
+// Enumerate advertised component names, never open an unknown decoder.
+static void probeHevc(){
+ hevc=3;if(stopping()||dec||initialized)return;
+ if(!lib)lib=LoadLibraryW(L"libomxr_core.dll");if(!lib)return;
+ auto list=(int(*)(char*,U,U))GetProcAddressW(lib,L"OMX_ComponentNameEnum");
+ init=(int(*)())GetProcAddressW(lib,L"OMX_Init");deinit=(int(*)())GetProcAddressW(lib,L"OMX_Deinit");
+ if(!list||!init||!deinit)return;if(!marker())return;
+ if(init())return;initialized=true;
+ for(U i=0;i<64&&!stopping();++i){char name[128]={};int e=list(name,sizeof name,i);name[127]=0;if(e){if((U)e==0x80001013u)hevc=2;break;}if(nameHas(name,"hevc")||nameHas(name,"h265")||nameHas(name,"h.265")){hevc=1;break;}}
 }
 static bool start(const mp::Size &s){
  size=s;width=s.cw;height=s.ch;
