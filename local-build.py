@@ -74,6 +74,18 @@ def host_tests():
             run(ts, fixture, stdout=f, env=env)
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-xerror",
             "-i", frame, "-frames:v", "1", "-f", "null", "-")
+        if os.environ.get("TEST_LIBDE265") == "1":
+            decoder = work / "decode"
+            prefix = Path(os.environ.get("DE265_PREFIX", "/opt/homebrew"))
+            run(compiler, *flags, "tests/hevc_decode_test.cpp", "-I", prefix / "include",
+                "-L", prefix / "lib", "-lde265", "-o", decoder)
+            reference = subprocess.check_output([
+                "ffmpeg", "-v", "error", "-xerror", "-i", frame,
+                "-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"])
+            decoded = subprocess.check_output([decoder], input=frame.read_bytes(), env=env)
+            if len(decoded) != 320 * 180 * 3 // 2 or decoded != reference:
+                raise RuntimeError("libde265 output differs from FFmpeg")
+            print("libde265: all YUV samples match FFmpeg")
         run(compiler, *flags, "tests/hevc_clip_test.cpp", "src/hevc_clip.cpp", "-o", clip)
         with mp4.open("wb") as f:
             run(clip, fixture, stdout=f, env=env)

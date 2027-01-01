@@ -42,3 +42,19 @@ The test-only command needs a C++ compiler with ASan/UBSan and FFmpeg with libx2
 Outputs: `out/package/SensusDashcam.exe`, `out/package/` (the complete package), and a freshly validated `out/local-store-*/` directory containing `spappstore.json` and the ZIP. A local store is not automatically accessible from the car. To install through the existing GitHub Homebrew store, publish using the existing workflow after testing; increment the app version for a new release. No local build changes the published store. Build products, SDK, dependency environment and synthetic fixtures are excluded by the existing Git ignore rules.
 
 The wrapper uses the SDK revision in `.github/workflows/build.yml`. Update the pin in both places if intentionally changing the SDK. A full build rejects a mismatched or modified SDK checkout instead of altering it. Tests and compilation are not a substitute for stationary hardware testing on IHU 3.2.
+
+### Real recording benchmark (Apple Silicon)
+
+With Homebrew libde265 and FFmpeg installed, run
+`python3.12 tests/test_playback.py path/to/recording.MOV` for 8-bit HEVC 4:2:0.
+The single-threaded Mac decoder hashes each decoded picture in presentation
+order and compares all three planes against FFmpeg. Timing includes hashing.
+Set DE265_PREFIX to the library prefix if installed elsewhere.
+The temporary Annex B copy requires about the size of the video in free space.
+
+The 0.1.20 diagnostic build still uses the platform Qt player for HEVC.
+Its preview holds up to twelve independent frames (2 fps for the tested
+Mangoal recording) within 2 MiB. System RAM shows sampled free physical
+memory, minimum free memory and largest decrease since playback started.
+Other processes affect these values. If GlobalMemoryStatus is unavailable
+the line is omitted. This is not a process memory measurement.

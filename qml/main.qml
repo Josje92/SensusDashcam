@@ -48,6 +48,7 @@ Item {
  property int vehicleEvents: 0; property int vehicleAge: -1; property int vehicleAttempts: 0
  property int vehicleOther: 0; property int vehicleGone: 0; property int vehicleSlot: -1; property int vehicleWorker: 0
  property int nativeBusy: 0; property int nativeStage: 0; property int nativeError: 0; property int nativeBytes: 0; property int nativePackets: 0; property int nativeDrops: 0; property int nativeCodec: 0; property int nativeUnits: 0; property int nativeHttp: 0; property int nativeRtsp: 0; property int nativeSetup: 0; property int nativePlay: 0
+ property int freeKiB: -1; property int minFreeKiB: 0; property int freeDropKiB: 0
  property string localClipPath: ""; property int clipFrames: 0; property int clipBytes: 0; property int clipIoError: 0
  property int hevcProbe: 0; property int hevcKeys: 0; property int hevcDepth: 0; property int hevcProfile: 0
  property bool showPlayerStatus: false
@@ -63,6 +64,7 @@ Item {
    else if(code===0xeeee002d) msg+="\nLocal preview write error "+clipIoError
    else if(code) msg+="\nNetwork error 0x"+code.toString(16)
    if(decoderError)msg+="\nDecoder error 0x"+(decoderError>>>0).toString(16)+((decoderError>>>0)===0xeeee0014?" (resolution unsupported)":"")
+   if(freeKiB>=0) msg+="\nSystem RAM (MiB) · free "+(freeKiB/1024).toFixed(1)+" · min "+(minFreeKiB/1024).toFixed(1)+" · max drop "+(freeDropKiB/1024).toFixed(1)
    return msg
  }
  property int playerTest: 0; property int playerManual: 0; property int pictureAllowed: 0
@@ -132,7 +134,7 @@ Item {
        Row {
          width: panel.width; spacing: 12
          Text { text: "Dashcam"; font.pixelSize: 34; font.bold: true; color: "white" }
-         Text { text: "0.1.19"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
+         Text { text: "0.1.20"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
        }
        Text { width: panel.width; text: "Parked only · Connect Sensus to Mangoal Wi-Fi."; font.pixelSize: 20; wrapMode: Text.WordWrap; color: "#b1c8d8" }
        Row {

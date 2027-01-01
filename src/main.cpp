@@ -115,7 +115,7 @@ public:
 protected:
     void timerEvent(QTimerEvent *) override {
         look();
-        if(playPhase)tickPlayer();
+        if(playPhase){sampleMemory();tickPlayer();}
         if(cam::active()) {
             if(last.state!=FULL || !shown) cam::stop(6); else cam::tick();
         }
@@ -150,6 +150,7 @@ private:
     void startPlayer(int n,bool test=false,bool manual=false){
         playManual=manual&&!test;
         playTest=test;set("playerTest",playTest?1:0);
+        initialFree=minimumFree=0;set("freeKiB",-1);
         playerIndex=n;playPhase=1;playResult=0;playGrant=0;playSince=GetTickCount();
         setString("lastPlayerStatus","");setString("localClipPath","");setString("nativeFrame","");lastFrameGen=__atomic_load_n(&nd::frameGen,__ATOMIC_ACQUIRE);setString("playerBackend",test?"Preparing silent native test":"Waiting for vehicle status");
         char url[260];const char *base=n<0?"rtsp://192.168.1.254/novatek/sub":"http://192.168.1.254";
@@ -161,6 +162,26 @@ private:
         // Clear all UI picture permission before closing the temporary destination session.
         set("pictureAllowed",0);set("playerPhase",0);setString("localClipPath","");setString("nativeFrame","");nd::stop();
         playPhase=0;playManual=false;playResult=reason;if(!nm::busy())nm::cleanupClip();if(playerWfp){fw::close();playerWfp=false;}playGrant=0;
+    }
+    // Windows CE MEMORYSTATUS uses eight 32-bit fields. Sample system-wide
+    // free physical memory, including the time spent in the Qt player.
+    unsigned initialFree=0, minimumFree=0;
+    void sampleMemory(){
+        typedef void (*MemoryFn)(unsigned *);
+        static MemoryFn query=[]() -> MemoryFn {
+            HANDLE core=LoadLibraryW(L"coredll.dll");
+            return core?(MemoryFn)GetProcAddressW(core,L"GlobalMemoryStatus"):0;
+        }();
+        if(!query)return;
+        unsigned status[8]={sizeof(status)};
+        query(status);
+        if(!status[2])return;
+        unsigned available=status[3]/1024;
+        if(!initialFree)initialFree=minimumFree=available;
+        if(available<minimumFree)minimumFree=available;
+        set("freeKiB",available);
+        set("minFreeKiB",minimumFree);
+        set("freeDropKiB",initialFree-minimumFree);
     }
     void tickPlayer(){
         int v=vehicle::state();

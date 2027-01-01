@@ -8,7 +8,7 @@
 namespace hc {
 using mp::U;using mp::B;
 struct Clip {
- static constexpr U capacity=2*1024*1024, maxSamples=6, maxConfig=4096, reserve=16384;
+ static constexpr U capacity=2*1024*1024, maxSamples=12, maxConfig=4096, reserve=16384;
  B data[capacity],cfg[3][maxConfig];U cfgN[3],pos,mdat,firstSample,count,sizes[maxSamples];
  bool bad,done;mp::HevcInfo info;
  void put(U v,U n);
