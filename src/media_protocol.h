@@ -30,7 +30,7 @@ inline bool sps(const B*p,U n,Size &s){
 }
 // HEVC SPS (ISO/IEC 23008-2): parse dimensions without allocating picture buffers.
 struct HevcInfo { U width=0,height=0,chroma=0,depth=0,profile=0,level=0; };
-inline bool hevcSps(const B*p,U n,HevcInfo &out){
+__attribute__((noinline)) inline bool hevcSps(const B*p,U n,HevcInfo &out){
  if(n<4||(p[0]&0x80)||((p[0]>>1)&63)!=33||!(p[1]&7))return false;
  Bits b;if(!b.init(p+2,n-2))return false;
  b.get(4);U layers=b.get(3);b.get(1);if(layers>6)return false;
@@ -53,7 +53,7 @@ inline bool findSps(const B*p,U n,Size &s){U k=0,pos=start(p,n,0,k);while(pos<n&
 inline bool hasNal(const B*p,U n,U type){U k=0,pos=start(p,n,0,k);while(pos<n&&pos+k<n){if((p[pos+k]&31)==type)return true;U a=pos+k;pos=start(p,n,a+1,k);}return false;}
 // Count an IRAP only when a NAL begins a picture; collect SPS/VPS/PPS from Annex B.
 struct HevcAccess { HevcInfo info; bool vps=false,sps=false,pps=false,irap=false; };
-inline HevcAccess inspectHevc(const B*p,U n){
+__attribute__((noinline)) inline HevcAccess inspectHevc(const B*p,U n){
  HevcAccess a;U k=0,pos=start(p,n,0,k);
  while(pos<n&&pos+k+2<n){
   U h=pos+k,nextK=0,next=start(p,n,h+2,nextK),type=(p[h]>>1)&63;

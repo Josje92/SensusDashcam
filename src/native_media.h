@@ -61,10 +61,10 @@ static void au(const B*p,U n,void*){
  if(!nd::feed(combined,prefix+n)&&!expired())nd::stop();
 }
 static int b64(B c){return c>='A'&&c<='Z'?c-'A':c>='a'&&c<='z'?c-'a'+26:c>='0'&&c<='9'?c-'0'+52:c=='+'?62:c=='/'?63:-1;}
-static void sdpConfig(Span s){
+static __attribute__((noinline)) void sdpConfig(Span s){
  // sprop-parameter-sets can carry SPS/PPS out of band.
  int at=cam::find(s,"sprop-parameter-sets=");if(at<0)return;s=cam::cut(s,(U)at+21);
- B nal[4096];U val=0,bits=0,n=0;
+ static B nal[4096];U val=0,bits=0,n=0;
  for(U i=0;i<=s.n;++i){B c=i<s.n?(B)s.p[i]:0;if(c==','||c==';'||c=='\r'||c=='\n'||c==' '||!c){if(n)configNal(nal,n);n=bits=val=0;if(c!=',')break;continue;}if(c=='=')continue;int x=b64(c);if(x<0||n==sizeof nal)return;val=(val<<6)|(U)x;bits+=6;if(bits>=8){bits-=8;nal[n++]=(B)(val>>bits);}}
 }
 static int readMessage(){
