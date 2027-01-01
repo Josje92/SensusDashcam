@@ -43,6 +43,9 @@ jobs:
           ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=4 -t 1 -c:v libx265 -pix_fmt yuv420p -x265-params 'pools=1:frame-threads=1:keyint=2:min-keyint=2:repeat-headers=1:log-level=error' -an -f mpegts /tmp/hevc-fixture.ts
           ASAN_OPTIONS=detect_leaks=0 /tmp/hevc-ts-test /tmp/hevc-fixture.ts > /tmp/hevc-keyframe.hevc
           ffmpeg -hide_banner -loglevel error -xerror -i /tmp/hevc-keyframe.hevc -frames:v 1 -f null -
+          c++ -std=c++17 -fsanitize=address,undefined tests/hevc_clip_test.cpp -o /tmp/hevc-clip-test
+          ASAN_OPTIONS=detect_leaks=0 /tmp/hevc-clip-test /tmp/hevc-fixture.ts > /tmp/hevc-preview.mp4
+          ffmpeg -hide_banner -loglevel error -xerror -i /tmp/hevc-preview.mp4 -f null -
           python -m py_compile tools/camera_probe.py build.py
           python build.py
       - run: |

@@ -2,7 +2,12 @@
 
 Experimental native dashcam viewer for Volvo Sensus IHU 3.2, starting with Mangoal 4K Model A (Volvo S60/V60 2019–2022).
 
-## Status: 0.1.18-beta (experimental playback)
+## Status: 0.1.19-beta (experimental playback)
+
+- HEVC recording playback attempt: fetch up to 8 MiB / 6.5 seconds of the camera's TS data, remux up to six complete independent HEVC Main 8-bit pictures into a local MP4 (maximum 2 MiB, 2 fps, up to 3 seconds, no audio). The actual media backend is Qt Multimedia, using a local file instead of the camera's HTTP URL. The native H.264 path is unchanged. The local player does not receive camera network permission; the original parked gate and 15-second deadline remain in force. The app removes the temporary file when playback ends, and attempts cleanup on next start after an interrupted exit. The local backend may reject HEVC; **no software HEVC decoder is bundled**. A local MP4 created from the user's sample was validated with desktop FFmpeg; the IHU playback attempt is unverified.
+- CI tests the exact bounded native MP4 writer with synthetic HEVC TS, then decodes all produced frames with FFmpeg on the runner. Private camera material is not included in the repository or release.
+
+### Earlier 0.1.18 preparation
 
 - HEVC recording preparation: read bounded MPEG-TS PES payloads, validate basic SPS dimensions/profile/bit depth and find random-access pictures (IRAP). The identical parser has extracted a complete keyframe from a 3840×2160 Main 8-bit test fragment; desktop FFmpeg decoded it. CI verifies the path using generated test video. **No HEVC software decoder is bundled for Windows CE**; recorded HEVC still cannot be displayed. The app does not allocate 4K decoder surfaces or change the device memory budget. The player explicitly displays unsupported codec status and remains open as an error card (not a retained picture). Existing H.264 playback, parked-only rules and deadlines are unchanged.
 - Thumbnail retrieval tries the alternative documented read-only JPEG preview command 4002 if 4001 fails (same file URL and strict response bounds). Camera firmware support remains unknown; HEVC frame-derived thumbnails on IHU are not implemented.

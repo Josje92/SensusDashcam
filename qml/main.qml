@@ -48,6 +48,7 @@ Item {
  property int vehicleEvents: 0; property int vehicleAge: -1; property int vehicleAttempts: 0
  property int vehicleOther: 0; property int vehicleGone: 0; property int vehicleSlot: -1; property int vehicleWorker: 0
  property int nativeBusy: 0; property int nativeStage: 0; property int nativeError: 0; property int nativeBytes: 0; property int nativePackets: 0; property int nativeDrops: 0; property int nativeCodec: 0; property int nativeUnits: 0; property int nativeHttp: 0; property int nativeRtsp: 0; property int nativeSetup: 0; property int nativePlay: 0
+ property string localClipPath: ""; property int clipFrames: 0; property int clipBytes: 0; property int clipIoError: 0
  property int hevcProbe: 0; property int hevcKeys: 0; property int hevcDepth: 0; property int hevcProfile: 0
  property bool showPlayerStatus: false
  onPlayerPhaseChanged: { if(playerPhase===1) { showPlayerStatus=true; lastPlayerStatus="" } }
@@ -57,7 +58,9 @@ Item {
    var code=nativeError>>>0
    var msg="Native "+(nativeHttp?"HTTP "+nativeHttp:"RTSP "+(nativeRtsp||"—")+" / SETUP "+(nativeSetup||"—")+" / PLAY "+(nativePlay||"—"))+" · "+Math.floor(nativeBytes/1024)+" KiB · packets "+nativePackets
    msg+="\nCodec: "+(nativeCodec===1?"H.264":nativeCodec===2?"H.265 / HEVC":"unknown")+" · decoder "+decoderStage+" · fed "+decoderFed+" · frames "+decoderFrames+(decoderWidth?" · "+decoderWidth+"×"+decoderHeight:"")
-   if(code===0xeeee0027) msg+="\n"+(nativeCodec===2?"HEVC / H.265: no compatible decoder on this build. Keyframes: "+hevcKeys+(hevcDepth?" · "+hevcDepth+"-bit":""):"Unsupported video codec.")
+   if(nativeCodec===2)msg+="\nHEVC keyframes: "+hevcKeys+(hevcDepth?" · "+hevcDepth+"-bit":"")+(clipFrames?" · local MP4: "+clipFrames+" frames / "+Math.floor(clipBytes/1024)+" KiB":"")
+   if(code===0xeeee0027) msg+="\n"+(nativeCodec===2?"No usable HEVC preview could be built.":"Unsupported video codec.")
+   else if(code===0xeeee002d) msg+="\nLocal preview write error "+clipIoError
    else if(code) msg+="\nNetwork error 0x"+code.toString(16)
    if(decoderError)msg+="\nDecoder error 0x"+(decoderError>>>0).toString(16)+((decoderError>>>0)===0xeeee0014?" (resolution unsupported)":"")
    return msg
@@ -129,7 +132,7 @@ Item {
        Row {
          width: panel.width; spacing: 12
          Text { text: "Dashcam"; font.pixelSize: 34; font.bold: true; color: "white" }
-         Text { text: "0.1.18"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
+         Text { text: "0.1.19"; font.pixelSize: 19; color: "#9bb2c3"; anchors.verticalCenter: parent.verticalCenter }
        }
        Text { width: panel.width; text: "Parked only · Connect Sensus to Mangoal Wi-Fi."; font.pixelSize: 20; wrapMode: Text.WordWrap; color: "#b1c8d8" }
        Row {
@@ -147,10 +150,18 @@ Item {
        }
        Text { width: panel.width; text: root.vehicleAllowed===1?"Vehicle: parked signal confirmed":root.vehicleAllowed===0?"Vehicle: video restricted":root.playerManual===1?"Vehicle: parked confirmed for this test":"Vehicle: no recent parked signal"; color: root.vehicleAllowed===1?"#72d7a4":"#e8bc78"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
-         width: panel.width; height: root.playerPhase===2&&root.playerTest===0&&root.pictureAllowed===1?Math.round(width*0.5625):76
+         width: panel.width; height: root.playerPhase>=2&&root.playerTest===0&&root.pictureAllowed===1?Math.round(width*0.5625):76
          visible: root.playerPhase!==0 || (root.showPlayerStatus && root.playerResult===8); color: "#080e13"; radius: 6; clip: true
          Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===1 || root.playerTest===1; text: root.playerTest===1?"Silent media test · no picture or audio":"Waiting for a confirmed parked signal…"; color: "#e8bc78"; font.pixelSize: 21; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
-         Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===0&&root.playerResult===8; text: root.nativeCodec===2?"HEVC playback unavailable in this build":root.decoderFrames>0?"Playback finished":"Unable to play this recording"; color: "#e8bc78"; font.pixelSize: 22; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
+         Text { anchors.centerIn: parent; width: parent.width-20; visible: root.playerPhase===0&&root.playerResult===8; text: root.nativeCodec===2?"HEVC preview ended or could not start":root.decoderFrames>0?"Playback finished":"Unable to play this recording"; color: "#e8bc78"; font.pixelSize: 22; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
+         Loader {
+           id: localPlayer; anchors.fill: parent
+           active: root.playerPhase===3 && root.full===1 && (root.playerTest===1 || root.pictureAllowed===1) && root.localClipPath.length>0
+           source: root.playerTest===1?"SilentTest.qml":"Player.qml"
+           onLoaded: { var p=root.localClipPath.split("\\").join("/"); item.mediaUrl=encodeURI("file://"+(p.charAt(0)==="/"?p:"/"+p)); item.allowed=true; root.lastPlayerStatus=item.info }
+           onStatusChanged: if(status===Loader.Error) root.lastPlayerStatus="Qt Multimedia module unavailable"
+         }
+         Connections { target: localPlayer.item; onInfoChanged: if(localPlayer.item) root.lastPlayerStatus=localPlayer.item.info }
          Item {
            id: preview; anchors.fill: parent
            property bool allowed: root.playerPhase===2 && root.playerTest===0 && root.pictureAllowed===1 && root.full===1
@@ -182,7 +193,7 @@ Item {
            Text { anchors.centerIn: parent; width: parent.width-20; visible: preview.allowed&&preview.front<0; text: root.decoderFrames>0?"Frame decoded · preparing preview":"Receiving video…"; color: "#b1c8d8"; font.pixelSize: 22; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
          }
        }
-       Text { width: panel.width; visible: root.playerPhase!==0 || (root.showPlayerStatus&&root.playerResult!==0); text: root.playerPhase===1?(root.playerTest===1?"Preparing test…":"Video remains locked while the vehicle status is unknown."):(root.playerPhase===2?root.playerBackend+"\n"+root.nativeStatus():root.playerMessage()+"\n"+root.nativeStatus()); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+       Text { width: panel.width; visible: root.playerPhase!==0 || (root.showPlayerStatus&&root.playerResult!==0); text: root.playerPhase===1?(root.playerTest===1?"Preparing test…":"Video remains locked while the vehicle status is unknown."):(root.playerPhase>=2?root.playerBackend+"\n"+root.nativeStatus()+(root.lastPlayerStatus?"\n"+root.lastPlayerStatus:""):root.playerMessage()+"\n"+root.nativeStatus()+(root.lastPlayerStatus?"\n"+root.lastPlayerStatus:"")); color: "#b1c8d8"; font.pixelSize: 20; wrapMode: Text.WordWrap }
        Rectangle {
          width: panel.width; height: 60; radius: 8; color: "#9c5145"; visible: root.playerPhase!==0 || root.networkBusy || root.thumbBusy===1 || (root.showPlayerStatus&&root.playerResult===8)
          Text { anchors.centerIn: parent; text: root.playerPhase!==0?"Stop playback":root.thumbBusy===1?"Stop loading thumbnails":root.networkBusy?"Stop test":"Close player"; font.pixelSize: 23; color: "white" }
@@ -274,4 +285,5 @@ Item {
    }
  }
 }
+
 

@@ -1,12 +1,36 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include "native_decoder.h"
+#include "hevc_clip.h"
 namespace nm {
 using mp::U;using mp::B;using cam::Span;
 static volatile U running=0,netStage=0,netError=0,bytes=0,packets=0,drops=0,codec=0,units=0,httpCode=0,rtspCode=0,setupCode=0,playCode=0,hevcKeys=0,hevcDepth=0,hevcProfile=0;
 static U sock=cam::none,started,used;static bool recorded;
 static char path[cam::recordPathSize],request[720],buf[131072],session[100],setup[200],targets[3][200],base[200],track[200];static U targetCount,targetIndex;
 static mp::Rtp rtp;static mp::Ts ts;
+static hc::Clip clip;
+static volatile U clipReady=0,clipFrames=0,clipBytes=0,clipIoError=0;
+static bool clipOnDisk=false;
+static void clipPath(wchar_t *w){wsprintfW(w,L"%sdashcam-preview-v19.tmp.mp4",g_dir);}
+static void cleanupClip(){
+ if(!clipOnDisk)return;
+ wchar_t w[320];clipPath(w);
+ if(DeleteFileW(w)||GetFileAttributesW(w)==~0u)clipOnDisk=false;
+}
+static void cleanupStale(){clipOnDisk=true;cleanupClip();}
+static __attribute__((noinline)) bool saveClip(){
+ if(nd::stopping()||!clip.finish())return false;
+ wchar_t w[320];clipPath(w);
+ cleanupClip();if(clipOnDisk){clipIoError=GetLastError();return false;}
+ HANDLE h=CreateFileW(w,0x40000000u,0,0,2,0x80u,0);
+ if(!h||h==INVALID_HANDLE_VALUE){clipIoError=GetLastError();return false;}
+ clipOnDisk=true;DWORD put=0;
+ bool ok=WriteFile(h,clip.data,clip.pos,&put,0)&&put==clip.pos;
+ if(!ok)clipIoError=GetLastError();CloseHandle(h);
+ if(!ok||nd::stopping()){cleanupClip();return false;}
+ clipFrames=clip.count;clipBytes=clip.pos;
+ __atomic_store_n(&clipReady,1,__ATOMIC_RELEASE);return true;
+}
 static B config[8192],combined[1024*1024+8192];static U configN;static bool haveSps,havePps,startedDecoder;static mp::Size dimensions;
 static bool expired(){return nd::stopping()||GetTickCount()-started>=14500u;}
 static void fail(U e){if(!netError)netError=e;}
@@ -44,8 +68,8 @@ static void au(const B*p,U n,void*){
   codec=2;mp::HevcAccess a=mp::inspectHevc(p,n);
   if(a.sps){nd::width=a.info.width;nd::height=a.info.height;hevcDepth=a.info.depth;hevcProfile=a.info.profile;}
   if(a.irap)++hevcKeys;
-  // Do not try allocating 4K decoder surfaces on this unsupported backend.
-  if(hevcKeys&&nd::width)fail(0xeeee0027);
+  // Build a bounded 2 fps clip from independent pictures, for local Qt playback.
+  if(!clip.done)clip.add(p,n);
   return;
  }
  scanConfig(p,n);
@@ -112,8 +136,15 @@ static bool recording(){
  if(!body.p)return false;httpCode=cam::status(buf,used,false);if(httpCode!=200&&httpCode!=206)return false;
  Span enc=cam::header({buf,(U)(body.p-buf)},"Transfer-Encoding:");if(enc.p&& !cam::starts(enc,"identity",true)){fail(0xeeee0029);return false;}
  consume((U)(body.p-buf));netStage=5;
- while(!expired()&&!nd::error&&!netError){if(used){ts.input((B*)buf,used,au,0);used=0;packets=ts.packets;drops=ts.drops;codec=ts.codec;if(codec==2&&bytes>=2u*1024*1024){fail(0xeeee0027);break;}nd::drain();}if(!receive())break;}
- if(codec==2&&!netError&&!nd::error)fail(0xeeee0027);
+ while(!expired()&&!nd::error&&!netError){
+  if(used){ts.input((B*)buf,used,au,0);used=0;packets=ts.packets;drops=ts.drops;codec=ts.codec;nd::drain();}
+  if(codec==2&&(clip.done||bytes>=8u*1024*1024||GetTickCount()-started>=6500u))break;
+  if(!receive())break;
+ }
+ if(codec==2&&!nd::stopping()){
+  if(clip.count&&saveClip())netError=0;
+  else if(!netError)fail(clipIoError?0xeeee002d:0xeeee0027);
+ }
  return true;
 }
 static DWORD work(void*){
@@ -129,8 +160,9 @@ static bool busy(){return __atomic_load_n(&running,__ATOMIC_ACQUIRE)!=0;}
 static bool start(int idx){
  if(busy()||cam::active())return false;recorded=idx>=0;path[0]=0;
  if(recorded){if((U)idx>=cam::recordCount)return false;U len=cam::strLength(cam::records[idx].path);if(len>=sizeof path)return false;memcpy(path,cam::records[idx].path,len+1);}
- netStage=netError=bytes=packets=drops=codec=units=httpCode=rtspCode=setupCode=playCode=0;hevcKeys=hevcDepth=hevcProfile=0;targetCount=targetIndex=configN=0;haveSps=havePps=startedDecoder=false;dimensions={};rtp.reset();ts.reset();nd::reset();
+ netStage=netError=bytes=packets=drops=codec=units=httpCode=rtspCode=setupCode=playCode=0;clipReady=clipFrames=clipBytes=clipIoError=0;clip.reset();hevcKeys=hevcDepth=hevcProfile=0;targetCount=targetIndex=configN=0;haveSps=havePps=startedDecoder=false;dimensions={};rtp.reset();ts.reset();nd::reset();
  __atomic_store_n(&running,1,__ATOMIC_RELEASE);HANDLE h=CreateThread(0,0,work,0,0,0);if(!h){running=0;fail(0xeeee002b);return false;}CloseHandle(h);return true;
 }
 }
+
 
