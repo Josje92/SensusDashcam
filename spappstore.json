@@ -6,17 +6,27 @@
     {
       "id": "0x000000F7",
       "name": "Sensus Dashcam",
-      "version": "0.1.18-beta",
-      "versionCode": 19,
-      "summary": "Mangoal playback status and bounded HEVC stream parsing.",
+      "version": "0.1.19-beta",
+      "versionCode": 20,
+      "summary": "Mangoal local HEVC keyframe MP4 playback attempt.",
       "author": "Josje92",
-      "url": "packages/0x000000F7-0.1.18-beta.zip",
-      "size": 89009,
-      "sha256": "3e9fea4696e03a667a43bae916a1a7c76483df9864c46b0e933e37e5983920de",
+      "url": "packages/0x000000F7-0.1.19-beta.zip",
+      "size": 93956,
+      "sha256": "ab5ac539226eb2f6bea858f1e52c539691a3d2c03ab2074fd2bed62867a71a40",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.1.18-beta",
+          "versionCode": 19,
+          "url": "packages/0x000000F7-0.1.18-beta.zip",
+          "size": 89009,
+          "sha256": "3e9fea4696e03a667a43bae916a1a7c76483df9864c46b0e933e37e5983920de",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.17-beta",
           "versionCode": 18,
@@ -123,16 +133,6 @@
           "url": "packages/0x000000F7-0.1.7-beta.zip",
           "size": 61582,
           "sha256": "1e5ba85a7938ed3f55f51a5755ac8583f6522b6b11f0a1af5e385e7727df7ff4",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.1.6-beta",
-          "versionCode": 7,
-          "url": "packages/0x000000F7-0.1.6-beta.zip",
-          "size": 59010,
-          "sha256": "3b7ca93a47a485c39828411ad144249d870f8fee19647b29887a54ff2e260aea",
           "ihu": [
             "3.2"
           ]
